@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeyPulse Hub — 客製化機械鍵盤新品情報統整</title>
+  <meta
+    name="description"
+    content="KeyPulse Hub 每日自動匯整 Geekhack 與 zFrontier（裝備前線）客製化機械鍵盤最新 IC / GB 情報，涵蓋套件配列篩選、GMK / DCS 鍵帽與各大軸體新品，依原始發帖時間由新到舊即時呈現。"
+  />
+  <meta name="theme-color" content="#0B0C0F" />
+
+  <!-- Google Fonts: Space Grotesk + Noto Sans TC + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ====================================================================== -->
+  <!-- 頂部導覽列                                                             -->
+  <!-- ====================================================================== -->
+  <header class="site-header" id="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" id="brand-home" aria-label="KeyPulse Hub 首頁">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="3.5" width="19" height="17" rx="3.5" stroke="currentColor" stroke-width="1.6" />
+            <rect x="5.5" y="6" width="13" height="10.5" rx="2" stroke="#D49B54" stroke-width="1.5" />
+            <path d="M9.5 11.25H14.5" stroke="#D49B54" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">KeyPulse Hub</span>
+          <span class="brand-sub">GEEKHACK · ZFRONTIER</span>
+        </span>
+      </a>
+
+      <div class="header-actions">
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          id="btn-open-setup"
+          title="查看 Firebase 與 GitHub Actions 部署設定指引"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" stroke="currentColor" stroke-width="1.7" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+          <span>部署設定</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-brass btn-sm hidden"
+          id="btn-admin-create"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <span>新增情報</span>
+        </button>
+
+        <!-- 未登入狀態 -->
+        <button type="button" class="btn btn-primary btn-sm" id="btn-open-auth">
+          登入 / 追蹤
+        </button>
+
+        <!-- 已登入狀態 -->
+        <div class="user-pill hidden" id="user-pill">
+          <span class="user-avatar" id="user-avatar">K</span>
+          <span class="user-meta">
+            <span class="user-name" id="user-display-name">使用者</span>
+            <span class="role-badge hidden" id="user-role-badge">ADMIN</span>
+          </span>
+          <button type="button" class="btn-icon" id="btn-sign-out" title="登出帳號" aria-label="登出帳號">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ==================================================================== -->
+    <!-- 精煉標題區塊                                                         -->
+    <!-- ==================================================================== -->
+    <section class="hero-band">
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <h1 class="hero-title">客製化鍵盤新品情報統整</h1>
+          <p class="hero-subtitle">
+            聚焦 <strong>Geekhack</strong> 與 <strong>zFrontier 裝備前線</strong> 最新 IC / GB 動態——涵蓋套件配列、GMK・DCS 鍵帽與新世代軸體，嚴格依原始發帖時間由新到舊排列。
+          </p>
+        </div>
+        <div class="hero-stats" aria-label="資料統計">
+          <div class="stat-cell">
+            <span class="stat-label">收錄情報</span>
+            <span class="stat-value mono" id="stat-total">--</span>
+          </div>
+          <div class="stat-divider" aria-hidden="true"></div>
+          <div class="stat-cell">
+            <span class="stat-label">資料狀態</span>
+            <span class="stat-value mono" id="stat-mode">連線中</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================== -->
+    <!-- Fallback 範例模式提示橫幅（未設定 Firebase 或資料庫尚無資料時顯示）   -->
+    <!-- ==================================================================== -->
+    <section class="container">
+      <div class="demo-banner hidden" id="demo-banner" role="status">
+        <div class="demo-banner-copy">
+          <span class="demo-tag mono">FALLBACK DEMO</span>
+          <p id="demo-banner-text">
+            目前尚未填入真實 Firebase 設定，系統已自動載入 10 筆擬真 Geekhack / zFrontier 新品範例卡片；完成 <code>firebase-config.js</code> 後將無縫切換為即時 Firestore 資料庫。
+          </p>
+        </div>
+        <div class="demo-banner-actions">
+          <button type="button" class="btn btn-outline btn-xs" id="btn-toggle-demo-admin">
+            啟用管理員預覽
+          </button>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-demo-setup-guide">
+            查看設定清單
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================== -->
+    <!-- 主篩選列 + 動態二級配列篩選器                                         -->
+    <!-- ==================================================================== -->
+    <section class="filter-bar-wrap" id="filter-bar">
+      <div class="container">
+        <div class="filter-primary-row">
+          <!-- 三大主分類 + 全部 + 我的追蹤 -->
+          <nav class="category-tabs" role="tablist" aria-label="產品主分類">
+            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-category="all" id="tab-all">
+              <span>全部新品</span>
+              <span class="tab-count mono" id="count-all">0</span>
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-category="kit" id="tab-kit">
+              <span>套件 (Kits)</span>
+              <span class="tab-count mono" id="count-kit">0</span>
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-category="keycap" id="tab-keycap">
+              <span>鍵帽 (GMK / DCS)</span>
+              <span class="tab-count mono" id="count-keycap">0</span>
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-category="switch" id="tab-switch">
+              <span>軸體 (Switches)</span>
+              <span class="tab-count mono" id="count-switch">0</span>
+            </button>
+            <button type="button" class="tab-btn tab-bookmarks" role="tab" aria-selected="false" data-category="bookmarks" id="tab-bookmarks">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>我的追蹤</span>
+              <span class="tab-count mono" id="count-bookmarks">0</span>
+            </button>
+          </nav>
+
+          <!-- 來源篩選與即時搜尋 -->
+          <div class="filter-controls">
+            <div class="source-segment" role="group" aria-label="情報來源過濾">
+              <button type="button" class="segment-btn active" data-source="all" id="src-all">全部來源</button>
+              <button type="button" class="segment-btn" data-source="Geekhack" id="src-geekhack">Geekhack</button>
+              <button type="button" class="segment-btn" data-source="zFrontier" id="src-zfrontier">zFrontier</button>
+            </div>
+
+            <div class="search-box">
+              <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="7.5" stroke="currentColor" stroke-width="1.8" />
+                <path d="M20 20l-3.6-3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <input
+                type="search"
+                id="search-input"
+                class="search-input"
+                placeholder="搜尋套件、GMK、DCS、軸體..."
+                autocomplete="off"
+                aria-label="即時關鍵字搜尋"
+              />
+              <kbd class="search-kbd" id="search-kbd" aria-hidden="true">/</kbd>
+              <button
+                type="button"
+                class="search-clear hidden"
+                id="btn-clear-search"
+                aria-label="清除搜尋關鍵字"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 套件專屬二級配列篩選器（切換至「套件」分類時動態展開） -->
+        <div class="subfilter-tray" id="kit-layout-tray" aria-hidden="true">
+          <div class="subfilter-inner">
+            <span class="subfilter-label">配列篩選</span>
+            <div class="pill-group" role="group" aria-label="套件配列篩選">
+              <button type="button" class="pill-btn active" data-layout="all">全部配列</button>
+              <button type="button" class="pill-btn" data-layout="60%">60%</button>
+              <button type="button" class="pill-btn" data-layout="65%">65%</button>
+              <button type="button" class="pill-btn" data-layout="75%">75%</button>
+              <button type="button" class="pill-btn" data-layout="80% (TKL)">80% (TKL)</button>
+              <button type="button" class="pill-btn" data-layout="Alice / Ergo">Alice / Ergo</button>
+              <button type="button" class="pill-btn" data-layout="100% / 98%">100% / 98%</button>
+              <button type="button" class="pill-btn" data-layout="Pad / 其他">Pad / 其他</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 鍵帽體系二級篩選器（切換至「鍵帽」分類時動態展開） -->
+        <div class="subfilter-tray" id="keycap-type-tray" aria-hidden="true">
+          <div class="subfilter-inner">
+            <span class="subfilter-label">鍵帽體系</span>
+            <div class="pill-group" role="group" aria-label="鍵帽體系篩選">
+              <button type="button" class="pill-btn active" data-keycap-type="all">全部體系</button>
+              <button type="button" class="pill-btn" data-keycap-type="GMK">GMK（Cyl / MTNU）</button>
+              <button type="button" class="pill-btn" data-keycap-type="DCS">DCS（Signature Plastics）</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================== -->
+    <!-- 結果資訊列與情報卡片網格                                              -->
+    <!-- ==================================================================== -->
+    <section class="feed-section">
+      <div class="container">
+        <div class="feed-toolbar">
+          <div class="feed-summary">
+            <span id="results-count">正在載入最新情報…</span>
+            <button type="button" class="link-reset hidden" id="btn-reset-filters">重設篩選條件</button>
+          </div>
+          <div class="sort-indicator mono" title="預設強制依原始發帖時間由新到舊排序">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M3 6h14M3 12h10M3 18h6M19 5v14m0 0-3-3m3 3 3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>排序：原始發帖時間（新 → 舊）</span>
+          </div>
+        </div>
+
+        <!-- 卡片列表容器 -->
+        <div class="news-grid" id="news-grid" aria-live="polite"></div>
+
+        <!-- 無符合結果狀態 -->
+        <div class="empty-state hidden" id="empty-state">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="1.5" />
+              <path d="M7 9.5h2M11 9.5h2M15 9.5h2M7 13h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </div>
+          <h2 class="empty-title" id="empty-title">找不到符合條件的情報</h2>
+          <p class="empty-desc" id="empty-desc">請嘗試切換分類、配列標籤，或清除目前的搜尋關鍵字。</p>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-empty-reset">返回全部新品</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ====================================================================== -->
+  <!-- 頁尾                                                                   -->
+  <!-- ====================================================================== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>KeyPulse Hub</strong>
+        <span>Serverless 客製化機械鍵盤新品情報統整 · GitHub Pages + Firebase + GitHub Actions</span>
+      </div>
+      <div class="footer-links mono">
+        <a href="https://geekhack.org/index.php?board=132.0" target="_blank" rel="noopener noreferrer">Geekhack IC</a>
+        <span>/</span>
+        <a href="https://geekhack.org/index.php?board=70.0" target="_blank" rel="noopener noreferrer">Geekhack GB</a>
+        <span>/</span>
+        <a href="https://www.zfrontier.com/" target="_blank" rel="noopener noreferrer">zFrontier</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ====================================================================== -->
+  <!-- Modal 1：登入 / 註冊視窗（Google + Email/Password）                    -->
+  <!-- ====================================================================== -->
+  <div class="modal-backdrop hidden" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-panel modal-sm">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="auth-modal-title">登入 KeyPulse Hub</h2>
+          <p class="modal-subtitle">登入後可跨裝置收藏追蹤喜愛的套件、GMK / DCS 與軸體情報。</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close-modal="auth-modal" aria-label="關閉視窗">×</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="auth-notice hidden" id="auth-demo-notice">
+          目前為 <strong>Fallback 範例模式</strong>，尚未連線至真實 Firebase 專案。您現在即可直接點擊卡片右上角的書籤按鈕體驗本地端追蹤收藏，或點擊下方按鈕預覽管理員權限介面。
+        </div>
+
+        <button type="button" class="btn btn-google btn-block" id="btn-google-login">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#EA4335" d="M12 5.04c1.64 0 3.12.56 4.28 1.66l3.2-3.2C17.54 1.7 15 1 12 1 7.38 1 3.39 3.64 1.46 7.5l3.73 2.9C6.08 7.26 8.8 5.04 12 5.04z"/>
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.51h6.47c-.28 1.49-1.13 2.75-2.41 3.6l3.7 2.87c2.16-1.99 3.73-4.92 3.73-8.71z"/>
+            <path fill="#FBBC05" d="M5.19 14.6a7.17 7.17 0 0 1 0-5.2L1.46 6.5a11.01 11.01 0 0 0 0 11l3.73-2.9z"/>
+            <path fill="#34A853" d="M12 23c3 0 5.52-.99 7.36-2.7l-3.7-2.87c-1.01.68-2.3 1.09-3.66 1.09-3.2 0-5.92-2.22-6.81-5.2l-3.73 2.9C3.39 20.36 7.38 23 12 23z"/>
+          </svg>
+          <span>使用 Google 帳號快速登入</span>
+        </button>
+
+        <div class="divider-or"><span>或使用 Email 登入 / 註冊</span></div>
+
+        <form id="email-auth-form" class="form-stack" novalidate>
+          <div class="form-field">
+            <label for="auth-email">電子郵件 Email</label>
+            <input type="email" id="auth-email" required placeholder="you@example.com" autocomplete="email" />
+          </div>
+          <div class="form-field">
+            <label for="auth-password">密碼（至少 6 碼）</label>
+            <input type="password" id="auth-password" required minlength="6" placeholder="••••••••" autocomplete="current-password" />
+          </div>
+          <div class="form-field hidden" id="auth-name-field">
+            <label for="auth-display-name">顯示名稱</label>
+            <input type="text" id="auth-display-name" placeholder="例如：Alex_KB" autocomplete="name" />
+          </div>
+          <p class="form-error hidden" id="auth-error"></p>
+          <button type="submit" class="btn btn-primary btn-block" id="btn-email-submit">使用 Email 登入</button>
+        </form>
+
+        <div class="auth-switch-row">
+          <span id="auth-switch-prompt">還沒有帳號？</span>
+          <button type="button" class="link-btn" id="btn-toggle-auth-mode">建立新帳號</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- Modal 2：管理員快速修正 / 新增情報視窗                                 -->
+  <!-- ====================================================================== -->
+  <div class="modal-backdrop hidden" id="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="admin-modal-title">管理員快速修正</h2>
+          <p class="modal-subtitle">手動微調文章分類、套件配列或 GMK / DCS 標籤，並標記為人工校對以防爬蟲覆寫。</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close-modal="admin-modal" aria-label="關閉視窗">×</button>
+      </div>
+
+      <form id="admin-edit-form" class="modal-body form-stack">
+        <input type="hidden" id="admin-doc-id" />
+
+        <div class="form-field">
+          <label for="admin-title">文章標題</label>
+          <input type="text" id="admin-title" required placeholder="例如：[IC] Monolith 65 — CNC 陽極鋁客製化套件" />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="admin-category">主分類</label>
+            <select id="admin-category" required>
+              <option value="kit">套件 (Kits)</option>
+              <option value="keycap">鍵帽 (GMK / DCS)</option>
+              <option value="switch">軸體 (Switches)</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="admin-source">來源平台</label>
+            <select id="admin-source" required>
+              <option value="Geekhack">Geekhack</option>
+              <option value="zFrontier">zFrontier</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 套件專用欄位 -->
+        <div class="form-field" id="admin-layout-wrap">
+          <label for="admin-layout">套件配列（layout）</label>
+          <select id="admin-layout">
+            <option value="60%">60%</option>
+            <option value="65%">65%</option>
+            <option value="75%">75%</option>
+            <option value="80% (TKL)">80% (TKL)</option>
+            <option value="Alice / Ergo">Alice / Ergo</option>
+            <option value="100% / 98%">100% / 98%</option>
+            <option value="Pad / Macro">Pad / Macro</option>
+            <option value="其他配列">其他配列</option>
+          </select>
+        </div>
+
+        <!-- 鍵帽專用欄位 -->
+        <div class="form-row-2 hidden" id="admin-keycap-wrap">
+          <div class="form-field">
+            <label for="admin-keycap-type">鍵帽體系（keycap_type）</label>
+            <select id="admin-keycap-type">
+              <option value="GMK">GMK</option>
+              <option value="DCS">DCS</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="admin-keycap-subtag">子高度標籤（選填）</label>
+            <input type="text" id="admin-keycap-subtag" placeholder="例如：Cyl、MTNU、SP DCS" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="admin-url">原文連結</label>
+            <input type="url" id="admin-url" required placeholder="https://geekhack.org/index.php?topic=..." />
+          </div>
+          <div class="form-field">
+            <label for="admin-thumbnail">縮圖網址（選填）</label>
+            <input type="url" id="admin-thumbnail" placeholder="https://..." />
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="admin-summary">摘要內容</label>
+          <textarea id="admin-summary" rows="3" placeholder="精簡描述材質、配重、高度或軸體參數..."></textarea>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="admin-hidden" />
+          <span>隱藏此文章（前台訪客不可見，僅管理員檢視）</span>
+        </label>
+
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="btn-admin-delete">永久刪除</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="admin-modal">取消</button>
+            <button type="submit" class="btn btn-brass btn-sm" id="btn-admin-save">儲存變更</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- Modal 3：部署與設定檢查清單                                            -->
+  <!-- ====================================================================== -->
+  <div class="modal-backdrop hidden" id="setup-modal" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
+    <div class="modal-panel modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="setup-modal-title">部署與設定檢查清單</h2>
+          <p class="modal-subtitle">依照以下 4 個步驟即可啟用完整無伺服器自動爬蟲與即時 Firebase 資料庫。</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close-modal="setup-modal" aria-label="關閉視窗">×</button>
+      </div>
+
+      <div class="modal-body setup-checklist">
+        <div class="check-step">
+          <span class="step-num mono">01</span>
+          <div>
+            <h3>啟用 Firebase 服務與安全規則</h3>
+            <p>
+              前往 Firebase Console 建立專案，啟用 <strong>Authentication</strong>（Google 與 Email/密碼）及 <strong>Cloud Firestore</strong>，並將專案根目錄的 <code>firestore.rules</code> 貼入 Firestore → Rules 發佈。
+            </p>
+          </div>
+        </div>
+
+        <div class="check-step">
+          <span class="step-num mono">02</span>
+          <div>
+            <h3>填入 <code>firebase-config.js</code> 與設定授權網域</h3>
+            <p>
+              將 Web App 的 <code>firebaseConfig</code> 貼入 <code>firebase-config.js</code>；並在 Authentication → Settings → <strong>Authorized domains</strong> 新增 <code>&lt;username&gt;.github.io</code>。首次登入後，複製您的 UID 填入 <code>DEVELOPER_UID</code> 與 <code>firestore.rules</code>。
+            </p>
+          </div>
+        </div>
+
+        <div class="check-step">
+          <span class="step-num mono">03</span>
+          <div>
+            <h3>設定 GitHub Secrets 啟動每 6 小時自動爬蟲</h3>
+            <p>
+              在 Firebase 專案設定 → <strong>服務帳戶 (Service accounts)</strong> 產生新的私密金鑰 JSON，前往 GitHub Repo → Settings → Secrets and variables → Actions，新增 Secret：<code>FIREBASE_SERVICE_ACCOUNT</code>（貼入完整 JSON 內容）。接著可至 Actions 手動觸發一次 <code>Update KeyPulse Hub Keyboard News</code> 驗證。
+            </p>
+          </div>
+        </div>
+
+        <div class="check-step">
+          <span class="step-num mono">04</span>
+          <div>
+            <h3>開啟 GitHub Pages 靜態託管</h3>
+            <p>
+              前往 GitHub Repo → Settings → <strong>Pages</strong>，Source 選擇 <code>Deploy from a branch</code>，Branch 選 <code>main</code> 與 <code>/ (root)</code> 並儲存，約 1–2 分鐘後即可透過 <code>https://&lt;username&gt;.github.io/&lt;repo&gt;/</code> 瀏覽。
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知容器 -->
+  <div class="toast-stack" id="toast-container" aria-live="polite"></div>
+
+  <!-- 原生 ES Module 入口（無需 Webpack / Vite 打包） -->
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

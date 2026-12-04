@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// ============================================================================
+// KeyPulse Hub — Cloud Firestore Security Rules (Role-Based Access Control)
+// ============================================================================
+// 部署前請將下方 developerUid() 中的 "PASTE_DEVELOPER_UID" 替換為您的 Firebase Auth UID。
+// 說明：Python 爬蟲透過 Firebase Admin SDK 寫入資料，不受前端安全性規則限制。
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------------
+    // 權限輔助函式
+    // ------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function developerUid() {
+      return "PASTE_DEVELOPER_UID";
+    }
+
+    function isDeveloper() {
+      return isSignedIn() && request.auth.uid == developerUid();
+    }
+
+    function hasRole(roleName) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == roleName;
+    }
+
+    function isAdminOrDeveloper() {
+      return isDeveloper() || hasRole("admin");
+    }
+
+    // ------------------------------------------------------------------------
+    // 1. keyboard_news 公開情報集合
+    //    - 所有人（含未登入訪客）皆可讀取
+    //    - 僅 developer 或 admin 可於前端手動新增、修正分類/配列標籤或隱藏/刪除文章
+    // ------------------------------------------------------------------------
+    match /keyboard_news/{newsId} {
+      allow read: if true;
+      allow create, update, delete: if isAdminOrDeveloper();
+    }
+
+    // ------------------------------------------------------------------------
+    // 2. users 使用者與角色權限集合
+    //    - 使用者僅能讀取與更新自己的文件（例如收藏 bookmarks 與 displayName）
+    //    - 首次建立時 role 必須為 "user"，不可自我提權
+    //    - 更新自己文件時禁止更動 role 欄位
+    //    - 唯有最高權限 developerUid() 可檢視及修改任何使用者的 role 欄位
+    // ------------------------------------------------------------------------
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isDeveloper());
+
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == "user";
+
+      allow update: if isDeveloper()
+        || (
+          isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.role == resource.data.role
+        );
+
+      allow delete: if isDeveloper();
+    }
+
+    // 預設拒絕其他未定義集合的存取
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
