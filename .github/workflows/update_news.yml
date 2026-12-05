@@ -38,6 +38,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r scraper/requirements.txt
 
+      - name: Install Playwright Chromium
+        run: python -m playwright install chromium --with-deps
+
       - name: Run keyboard news scraper
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

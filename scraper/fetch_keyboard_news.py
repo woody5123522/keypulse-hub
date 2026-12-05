@@ -9,10 +9,11 @@ KeyPulse Hub — 客製化機械鍵盤新品情報自動爬蟲與分類腳本（
      - 補掃討論區列表頁：board=132.0（IC）與 board=70.0（GB）
      - 自動移除標題開頭 Re: 前綴，並進單篇討論串首樓抓取原始發帖時間、首圖與完整摘要。
   2. zFrontier (裝備前線)：
-     - 支援社群公開 API 多頁抓取（含 CSRF 初始化與 offset/page 分頁）、
-       en.zfrontier.com 官方商店 JSON 多頁回溯，以及 HTML 多頁備援解析。
+     - 使用 Playwright 無頭瀏覽器開啟中文社群機械鍵盤「情報」專區（/app/circle/1#2007），
+       捲動攔截 /v2/flow/list JSON 回應並將北京時間（Asia/Shanghai）轉為 UTC；
+     - 同時保留 en.zfrontier.com 官方商店 JSON（2 頁）作為補充與備援。
 
-自動分類規則（三大核心焦點類別，其餘雜談/桌墊/航插線過濾排除）：
+自動分類規則（三大核心焦點類別，其餘雜談/桌墊/航插線/備件/非 GMK・DCS 鍵帽過濾排除）：
   - kit    : 套件（必填 layout：60% / 65% / 75% / 80% (TKL) / Alice / Ergo / 100% / 98% / Pad / Macro / 其他配列）
   - keycap : 鍵帽（嚴格聚焦 GMK 與 DCS 兩大體系；必填 keycap_type："GMK" | "DCS"）
   - switch : 軸體（線性軸 / 段落軸 / 有聲軸 / 各大軸廠新品）
@@ -44,8 +45,10 @@ from urllib.parse import urljoin, urlparse, urlunparse, parse_qs, urlencode
 try:
     from zoneinfo import ZoneInfo
     GEEKHACK_TZ = ZoneInfo("America/Chicago")
+    ZFRONTIER_TZ = ZoneInfo("Asia/Shanghai")
 except Exception:
     GEEKHACK_TZ = timezone(timedelta(hours=-6))
+    ZFRONTIER_TZ = timezone(timedelta(hours=8))
 
 import feedparser
 import requests
@@ -68,12 +71,19 @@ USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 KeyPulseHubBot/1.0"
 )
+PLAYWRIGHT_USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+)
 REQUEST_TIMEOUT = 15
 POLITE_DELAY_SECONDS = 0.8
-MAX_ITEMS_PER_SOURCE = 80
+MAX_ITEMS_PER_SOURCE = 100
 GEEKHACK_RSS_LIMIT = 40
+ZFRONTIER_COMMUNITY_URL = "https://www.zfrontier.com/app/circle/1#2007"
+ZFRONTIER_PLAYWRIGHT_SCROLLS = 5
+ZFRONTIER_PLAYWRIGHT_SCROLL_WAIT_MS = 1800
 ZFRONTIER_API_MAX_PAGES = 3
-ZFRONTIER_EN_MAX_PAGES = 3
+ZFRONTIER_EN_MAX_PAGES = 2
 ZFRONTIER_EN_PAGE_SIZE = 50
 ZFRONTIER_HTML_MAX_PAGES = 3
 
@@ -104,85 +114,230 @@ ZFRONTIER_HTML_URLS = [
 # ---------------------------------------------------------------------------
 # 分類規則關鍵字定義
 # ---------------------------------------------------------------------------
+# 無條件排除的周邊、非鍵帽配件與明顯單賣備件字樣（即使標題含 GMK/TKL/鍵盤 也排除）
 EXCLUDE_TITLE_PATTERNS = [
-    r"\bdeskmat(s)?\b",
-    r"\bdesk\s*pad(s)?\b",
-    r"\bmouse\s*pad(s)?\b",
-    r"\bglass\s*pad(s)?\b",
-    r"\bcoiled\s+cable\b",
-    r"\baviator\s+cable\b",
-    r"\bwrist\s*rest(s)?\b",
-    r"\bartisan(s)?\b(?!.*\b(kit|keyboard|gmk|dcs)\b)",
-    r"\bcarrying\s+case\b",
-    r"\bkeyboard\s+bag\b",
-    r"桌墊|滑鼠墊|鼠標墊|航插線|數據線|螺旋線|手托|腕托|鍵盤包|收納包|拔鍵器|衛星軸潤滑|水貼|貼紙",
+    r"(?<![a-z0-9])deskmat(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])desk\s*pad(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])mouse\s*pad(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])glass\s*pad(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])coiled\s+cable(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])aviator\s+cable(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])wrist\s*rest(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])carrying\s+case(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])keyboard\s+bag(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])qmx\s+clip(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])color\s+sample(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])extra\s+part(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])(?:top\s*/\s*bottom|top|bottom)\s+variant(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])art\s+stand(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])storage\s+box(es)?(?![a-z0-9])",
+    r"(?<![a-z0-9])artisan\s+tray(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])usb[\s-]*c\s+converter(?![a-z0-9])",
+    r"(?<![a-z0-9])stabilizer(s)?(?![a-z0-9])",
+    r"桌墊|桌垫|滑鼠墊|鼠標墊|鼠标垫|航插線|航插线|數據線|数据线|螺旋線|螺旋线|手托|腕托|鍵盤包|键盘包|收納包|收纳包|收納架|收纳架|鍵盤架|键盘架|鍵盤支架|键盘支架|桌面\s*hub|拔鍵器|拔键器|衛星軸|卫星轴|水貼|水贴|貼紙|贴纸",
 ]
 
-# 嚴格聚焦 GMK 與 DCS (Signature Plastics)
+# 嚴格聚焦 GMK 與 DCS (Signature Plastics)，使用相容中英無空格的邊界（例如「SP DCS白紫」）
 GMK_PATTERNS = [
-    r"\bgmk\b",
-    r"\bgmk\s+cyl\b",
-    r"\bgmk\s+mtnu\b",
-    r"\bmtnu\b",
+    r"(?<![a-z0-9])gmk(?![a-z0-9])",
+    r"(?<![a-z0-9])gmk\s+cyl(?![a-z0-9])",
+    r"(?<![a-z0-9])gmk\s+mtnu(?![a-z0-9])",
+    r"(?<![a-z0-9])mtnu(?![a-z0-9])",
 ]
 
 DCS_PATTERNS = [
-    r"\bdcs\b",
-    r"\bsp\s+dcs\b",
-    r"\bsignature\s+plastics\s+dcs\b",
+    r"(?<![a-z0-9])dcs(?![a-z0-9])",
+    r"(?<![a-z0-9])sp\s*dcs(?![a-z0-9])",
+    r"(?<![a-z0-9])signature\s+plastics\s+dcs(?![a-z0-9])",
 ]
 
-# 軸體關鍵字
+# 非 GMK/DCS 鍵帽、增補包與個性鍵帽（在 GMK/DCS 之後直接排除，避免含 40% / Kit / Monokit 誤入 kit）
+NON_GMK_DCS_KEYCAP_PATTERNS = [
+    r"(?<![a-z0-9])keycap(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])keyset(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])monokit(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])child\s+kit(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])artisan(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])(pbtfans|epbt|jtk|domikey|kkb|keykobo|keyreative|doodlecaps)(?![a-z0-9])",
+    r"(?<![a-z0-9])(?:sp\s+)?(sa|dss|dsa|pbs|kap|kat|kam|xda|mda|mt3|pff|mw|swg|kch)(?=$|[\s\-–—_/:：])",
+    r"個性鍵帽|个性键帽|金屬鍵帽|金属键帽|陶瓷鍵帽|陶瓷键帽|增補鍵帽|增补键帽|鍵帽|键帽",
+]
+
+# 明確整機／套件主體關鍵字（優先於備件排除與 switch 判斷，避免磁軸鍵盤或含配重/兼容PCB描述的整機被誤判）
+EXPLICIT_KIT_BODY_PATTERNS = [
+    r"(?<![a-z0-9])keyboard(s)?(?!\s+switch(es)?)(?![a-z0-9])",
+    r"(?<![a-z0-9])barebone(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])tkl(?![a-z0-9])",
+    r"(?<![a-z0-9])tenkeyless(?![a-z0-9])",
+    r"(?<![a-z0-9])numpad(?![a-z0-9])",
+    r"(?<![a-z0-9])macropad(?![a-z0-9])",
+    r"(?<![a-z0-9])macro\s*pad(?![a-z0-9])",
+    r"(?<![a-z0-9])beam\s*spring(?![a-z0-9])",
+    r"(?<![a-z0-9])model\s*f(?![a-z0-9])",
+    r"(?<![a-z0-9])ortholinear(?![a-z0-9])",
+    r"(?<![a-z0-9])(?:custom|retro\s+design)\s+board(?![a-z0-9])",
+    r"套件|鍵盤|键盘|客製化外殼|客制化外壳|磁軸鍵盤|磁轴键盘|磁軸外殼|磁轴外壳|鋁坨坨|铝坨坨",
+]
+
+# 單賣備件關鍵字（除非標題同時明確指出整機／套件本體，否則予以排除）
+STANDALONE_PART_PATTERNS = [
+    r"直連\s*pcb|直连\s*pcb|兼容\s*pcb",
+    r"(?<![a-z0-9])pcb(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])plate(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])weight(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])badge(s)?(?![a-z0-9])",
+    r"(?<![a-z0-9])extras(?![a-z0-9])",
+    r"定位板|獨立配重|独立配重|替換配重|替换配重|備件|备件|配件包",
+]
+
+# 軸體關鍵字（含英文與中文具名軸體）
 SWITCH_TITLE_PATTERNS = [
-    r"\bswitch(es)?\b",
-    r"\blinear\s+switch\b",
-    r"\btactile\s+switch\b",
-    r"\bclicky\s+switch\b",
-    r"\b(hmx|ktt|gateron|cherry\s+mx|ttc|bsun|jwk|kailh|keygeek|swk|lichicx)\b.*\b(switch|linear|tactile|clicky|軸|轴)\b",
-    r"線性軸|线性轴|段落軸|段落轴|有聲軸|有声轴|靜音軸|静音轴|磁軸|磁轴|軸體|轴体|新軸|新轴",
+    r"(?<![a-z0-9])switch(es)?(?![a-z0-9])",
+    r"(?<![a-z0-9])(linear|tactile|clicky|silent)\s+switch(es)?(?![a-z0-9])",
+    r"(?<![a-z0-9])(hmx|ktt|gateron|cherry\s+mx|ttc|bsun|jwk|kailh|keygeek|swk|lichicx)(?![a-z0-9]).*(switch|linear|tactile|clicky|軸|轴)",
+    r"線性軸|线性轴|段落軸|段落轴|有聲軸|有声轴|靜音軸|静音轴|輕音軸|轻音轴|磁軸|磁轴|軸體|轴体|新軸|新轴|茶軸|茶轴|青軸|青轴|紅軸|红轴|黑軸|黑轴|銀軸|银轴|黃軸|黄轴|白軸|白轴|脆軸|脆轴|悶軸|闷轴|純悶軸|纯闷轴|同名軸|同名轴",
+    # 中文具名軸體（如 鬼刹轴、夏日青轴v2、紫外光轴、克莱因轴、月宝轴F、樱岚轴、Y2x轴、青璃轴、栗山轴、小雪怪轴）
+    r"(?<!衛星)(?<!卫星)(?<!捲)(?<!卷)(?<!壓)(?<!压)(?<!主)(?<!時間)(?<!时间)(?<!中)(?<!曲)(?<!輪)(?<!轮)(?<!半)(?<!同)(?<!轉)(?<!转)(?<!車)(?<!车)(?<!滾)(?<!滚)(?<!連)(?<!连)(?<!樞)(?<!枢)(?<!數)(?<!数)[\u4e00-\u9fffA-Za-z0-9][^\s\-—–|｜/／,，。!！?？~～「」『』【】\[\]()（）]{0,10}[軸轴](?!心|座|下墊|下垫|器|承|距)",
+    r"(?<=[A-Za-z0-9])\s+[軸轴](?=$|[\s\-—–|｜/／,，。!！?？~～])",
 ]
 
 SWITCH_BRAND_KEYWORDS = [
-    "hmx", "ktt", "gateron", "佳達隆", "佳达隆", "cherry", "櫻桃", "樱桃",
-    "ttc", "bsun", "jwk", "kailh", "凱華", "凯华", "keygeek", "swk", "lichicx",
+    "hmx", "ktt", "gateron", "佳達隆", "佳达隆", "cherry mx",
+    "ttc", "bsun", "jwk", "kailh", "凱華", "凯华", "keygeek", "键极客", "鍵極客", "swk", "lichicx",
     "linear", "tactile", "clicky", "軸體", "轴体", "線性軸", "线性轴", "段落軸", "段落轴",
 ]
 
-# 套件關鍵字
+# 套件關鍵字（其餘未含明確整機詞，但帶明確配列或套件特徵的貼文）
 KIT_PATTERNS = [
-    r"\bkit\b",
-    r"\bkeyboard\b",
-    r"\bbarebone(s)?\b",
-    r"\btkl\b",
-    r"(?<!\d)60%(?!\d)",
-    r"(?<!\d)65%(?!\d)",
-    r"(?<!\d)75%(?!\d)",
-    r"(?<!\d)80%(?!\d)",
-    r"(?<!\d)98%(?!\d)",
-    r"(?<!\d)100%(?!\d)",
-    r"\b1800\b",
-    r"(?<!\d)40%(?!\d)",
-    r"\balice\b",
-    r"\bergo\b",
-    r"\bhhkb\b",
-    r"\bwkl\b",
-    r"\bf13\b",
-    r"\bnumpad\b",
-    r"\bmacropad\b",
-    r"\bmacro\s*pad\b",
-    r"\bpad\b",
-    r"套件|客製化鍵盤|客制化键盘|機械鍵盤|机械键盘|陽極|阳极|電泳|电泳|噴塗|喷涂|鋁坨坨|铝坨坨|配重",
+    r"(?<![a-z0-9])kit(?![a-z0-9])",
+    r"(?<!\d)(?:40|45|50|60|65|75|80|96|98|100)%(?!\d)",
+    r"(?<!\d)(?:40|45|50|60|65|75|80|96|98|100)\s*配列",
+    r"(?<![a-z0-9])1800(?![a-z0-9])",
+    r"(?<![a-z0-9])alice(?![a-z0-9])",
+    r"(?<![a-z0-9])ergo(?![a-z0-9])",
+    r"(?<![a-z0-9])hhkb(?![a-z0-9])",
+    r"(?<![a-z0-9])wkl(?![a-z0-9])",
+    r"(?<![a-z0-9])f13(?![a-z0-9])",
+    r"(?<![a-z0-9])(?:num|macro|key)[\s-]*pad(?![a-z0-9])",
+    r"(?<![a-z0-9])(?:nex|kb|kba)[\s-]*(?:40|50)(?![a-z0-9%])",
+    r"(?:分體|分体)(?!空格|退格|大鍵|大键|右移|左移)",
+    r"陽極|阳极|電泳|电泳|噴塗|喷涂|配重",
 ]
 
-# 配列標準化規則（順序重要：較精確的語意優先）
+# 型號數字尾綴與分隔詞守衛（避免將重量/數量/價格/日期誤判為配列數字）
+_MODEL_NUM_TAIL = (
+    r"(?=$|[^0-9a-z%]|(?:v\d|r\d|he|fe|se|pro|max|plus|lite|air|mini|ultra|tkl)(?![a-z0-9]))"
+    r"(?!\s*(?:g|gf|mm|cm|um|w|khz|hz|mah|fps|usd|rmb|units?|sets?|pcs|days?|mins?|minutes?|seconds?|元|块|塊|颗|顆|万|萬|千|百|天|年|月|日|号|號|点|點|折|°|度)(?![a-z]))"
+)
+_CJK_QTY_NEG = r"(?<!限量)(?<!数量)(?<!數量)(?<!仅限)(?<!僅限)(?<!原价)(?<!原價)(?<!定金)(?<!售价)(?<!售價)(?<!满)(?<!滿)(?<!减)(?<!減)(?<!第)(?<!共)(?<!约)(?<!約)"
+_EN_NON_MODEL_WORD = (
+    r"(?!(?:limited|only|batch|price|off|save|under|over|about|around|first|last|top|"
+    r"no|part|vol|round|edition|version|series|day|oct|nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep)\s)"
+)
+
+
+def _model_number_patterns(nums: str) -> list[str]:
+    """建構型號數字配列辨識正規式（如 Glare 60、JOLLY60、Class60 V2、RHINO60、Smurve80、Radius 68、Aurora 96）。"""
+    return [
+        # 緊貼型號：JOLLY60、Class60V2、RHINO60、Smurve80、古墨60、鬼火60、Kitten65、AL108、Kage-80
+        rf"(?<![a-z0-9$¥€£￥])[a-z\u4e00-\u9fff][a-z0-9\u4e00-\u9fff_-]{{1,15}}?{_CJK_QTY_NEG}(?:{nums}){_MODEL_NUM_TAIL}",
+        # 空格型號：Glare 60、Class 60 V2、Radius 68、Aurora 96、FUSE 60、Linedge 65、Vanguard 75
+        rf"(?<![a-z0-9$¥€£￥]){_EN_NON_MODEL_WORD}[a-z][a-z0-9_-]{{1,18}}\s+(?:{nums}){_MODEL_NUM_TAIL}",
+    ]
+
+
+# 配列標準化規則（順序重要：較精確的語意優先；同時適用於標題與摘要）
 LAYOUT_RULES: list[tuple[str, list[str]]] = [
-    ("Alice / Ergo", [r"\balice\b", r"\barisu\b", r"\bergo\b", r"\bsplit\b", r"人體工學|人体工学|愛麗絲|爱丽丝|分體|分体"]),
-    ("Pad / Macro", [r"\bnumpad\b", r"\bmacropad\b", r"\bmacro\s*pad\b", r"(?<!\d)20%(?!\d)", r"\bkeypad\b", r"\bpad\b", r"小鍵盤|小键盘|數字鍵盤|数字键盘"]),
-    ("80% (TKL)", [r"(?<!\d)80%(?!\d)", r"\btkl\b", r"\bf13\b", r"\btenkeyless\b", r"80配列|87鍵|87键|88鍵|88键", r"(?<!\d)80(?=\s*(?:套件|客製化|客制化|layout|keyboard|kit))"]),
-    ("75%", [r"(?<!\d)75%(?!\d)", r"\b75\s*layout\b", r"75配列|80鍵|81鍵|82鍵|84鍵|75鍵|75键", r"(?<!\d)75(?=\s*(?:套件|客製化|客制化|layout|keyboard|kit))"]),
-    ("65%", [r"(?<!\d)65%(?!\d)", r"\b65\s*layout\b", r"65配列|67鍵|68鍵|65鍵|65键", r"(?<!\d)65(?=\s*(?:套件|客製化|客制化|layout|keyboard|kit))"]),
-    ("60%", [r"(?<!\d)60%(?!\d)", r"\bhhkb\b", r"\b60\s*layout\b", r"60配列|61鍵|64鍵|60鍵|60键", r"(?<!\d)60(?=\s*(?:套件|客製化|客制化|layout|keyboard|kit))"]),
-    ("100% / 98%", [r"(?<!\d)100%(?!\d)", r"(?<!\d)98%(?!\d)", r"(?<!\d)96%(?!\d)", r"\b1800\b", r"\bfull[\s-]?size\b", r"98配列|100配列|全尺寸|104鍵|108鍵"]),
+    (
+        "Alice / Ergo",
+        [
+            r"(?<![a-z0-9])alice(?![a-z0-9])",
+            r"(?<![a-z0-9])arisu(?![a-z0-9])",
+            r"(?<![a-z0-9])ergo(?![a-z0-9])",
+            # 排除 split spacebar / split backspace / split shift 等標準鍵盤佈局支援描述
+            r"(?<![a-z0-9])split(?![a-z0-9])(?![\s-]+(?:space[\s-]*bar|space|back[\s-]*space|bs|(?:right|left|r\.?|l\.?)?[\s-]*shift|enter|plate|pcb))",
+            r"人體工學|人体工学|愛麗絲|爱丽丝|(?:分體|分体)(?!空格|退格|大鍵|大键|右移|左移)",
+        ],
+    ),
+    (
+        "Pad / Macro",
+        [
+            r"(?<![a-z0-9])numpad(?![a-z0-9])",
+            r"(?<![a-z0-9])macropad(?![a-z0-9])",
+            r"(?<![a-z0-9])macro\s*pad(?![a-z0-9])",
+            r"(?<!\d)20%(?!\d)",
+            r"(?<![a-z0-9])keypad(?![a-z0-9])",
+            r"小鍵盤|小键盘|數字鍵盤|数字键盘",
+        ],
+    ),
+    (
+        "80% (TKL)",
+        [
+            r"(?<!\d)80%(?!\d)",
+            r"(?<![a-z0-9])tkl(?![a-z0-9])",
+            r"(?<![a-z0-9])f13(?![a-z0-9])",
+            r"(?<![a-z0-9])tenkeyless(?![a-z0-9])",
+            r"80配列|87鍵|87键|88鍵|88键",
+            r"(?<!\d)80(?=\s*(?:套件|客製化|客制化|layout|keyboard|kit))",
+        ],
+    ),
+    (
+        "75%",
+        [
+            r"(?<!\d)75%(?!\d)",
+            r"(?<![a-z0-9])75\s*layout(?![a-z0-9])",
+            r"75配列|80鍵|81鍵|82鍵|84鍵|75鍵|75键",
+            r"(?<!\d)75(?=\s*(?:套件|客製化|客制化|layout|keyboard|kit))",
+        ],
+    ),
+    (
+        "65%",
+        [
+            r"(?<!\d)65%(?!\d)",
+            r"(?<![a-z0-9])65\s*layout(?![a-z0-9])",
+            r"65配列|67鍵|68鍵|65鍵|65键|68键|67键",
+            r"(?<!\d)65(?=\s*(?:套件|客製化|客制化|layout|keyboard|kit))",
+        ],
+    ),
+    (
+        "60%",
+        [
+            r"(?<!\d)60%(?!\d)",
+            r"(?<![a-z0-9])hhkb(?![a-z0-9])",
+            r"(?<![a-z0-9])60\s*layout(?![a-z0-9])",
+            r"60配列|61鍵|64鍵|60鍵|60键|61键|64键",
+            r"(?<!\d)60(?=\s*(?:套件|客製化|客制化|layout|keyboard|kit))",
+        ],
+    ),
+    (
+        "100% / 98%",
+        [
+            r"(?<!\d)100%(?!\d)",
+            r"(?<!\d)98%(?!\d)",
+            r"(?<!\d)96%(?!\d)",
+            r"(?<![a-z0-9])1800(?![a-z0-9])",
+            r"(?<![a-z0-9])full[\s-]?size(?![a-z0-9])",
+            r"98配列|96配列|100配列|全尺寸|104鍵|104键|108鍵|108键",
+        ],
+    ),
+]
+
+# 僅在標題比對的型號數字配列規則（避免摘要中的普通數字造成誤判）
+LAYOUT_MODEL_TITLE_RULES: list[tuple[str, list[str]]] = [
+    ("80% (TKL)", _model_number_patterns("80|87|88")),
+    ("75%", _model_number_patterns("75|82|84")),
+    ("65%", _model_number_patterns("65|67|68")),
+    ("60%", _model_number_patterns("60")),
+    ("100% / 98%", _model_number_patterns("96|98|100|104|108")),
+]
+
+# 明確屬於「其他配列」（如 40% / 45% / 50%）的標題特徵：命中後直接回傳「其他配列」，不再落入摘要誤判
+OTHER_LAYOUT_TITLE_PATTERNS = [
+    r"(?<!\d)(?:40|45|50)%(?!\d)",
+    r"(?<!\d)(?:40|45|50)\s*(?:配列|layout|keyboard|kit|套件|鍵盤|键盘)",
+    r"(?<![a-z0-9])[a-z]{2,12}(?:40|50)(?![a-z0-9%])",
+    r"(?<![a-z0-9])(?:nex|kb|kba|advance|sui)[\s-]*(?:40|50|52)(?![a-z0-9%])",
+    r"(?<![a-z0-9])(?:ortho|ortholinear)(?![a-z0-9])",
 ]
 
 
@@ -326,17 +481,17 @@ def parse_geekhack_post_time(raw_text: str) -> Optional[datetime]:
     return None
 
 
-def parse_datetime_utc(value: Any) -> datetime:
+def parse_datetime_utc(value: Any, default_tz: Any = timezone.utc) -> datetime:
     """將 RSS 時間、ISO 字串或 Unix timestamp 統一轉為 UTC aware datetime。"""
     if isinstance(value, datetime):
-        return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=default_tz).astimezone(timezone.utc)
 
     if isinstance(value, (int, float)):
         ts = value / 1000.0 if value > 1e12 else float(value)
         return datetime.fromtimestamp(ts, tz=timezone.utc)
 
     if isinstance(value, time.struct_time):
-        return datetime(*value[:6], tzinfo=timezone.utc)
+        return datetime(*value[:6], tzinfo=default_tz).astimezone(timezone.utc)
 
     if isinstance(value, str) and value.strip():
         text = value.strip()
@@ -344,13 +499,13 @@ def parse_datetime_utc(value: Any) -> datetime:
         try:
             dt = email.utils.parsedate_to_datetime(text)
             if dt is not None:
-                return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+                return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=default_tz).astimezone(timezone.utc)
         except Exception:
             pass
-        # 嘗試 ISO 8601
+        # 嘗試 ISO 8601（含 YYYY-MM-DD HH:MM:SS；無時區標記時套用 default_tz）
         try:
             dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
-            return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=default_tz).astimezone(timezone.utc)
         except Exception:
             pass
         # 嘗試 Geekhack SMF 時間格式
@@ -358,10 +513,10 @@ def parse_datetime_utc(value: Any) -> datetime:
         if gh_dt is not None:
             return gh_dt
         # 嘗試常見 YYYY-MM-DD HH:MM 格式
-        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M", "%Y-%m-%d"):
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M:%S", "%Y/%m/%d %H:%M", "%Y-%m-%d"):
             try:
                 dt = datetime.strptime(text, fmt)
-                return dt.replace(tzinfo=timezone.utc)
+                return dt.replace(tzinfo=default_tz).astimezone(timezone.utc)
             except ValueError:
                 continue
 
@@ -375,11 +530,24 @@ def _matches_any(text: str, patterns: list[str]) -> bool:
     return any(re.search(pat, text, flags=re.IGNORECASE) for pat in patterns)
 
 
+def _matches_any_layout_model(title: str) -> bool:
+    return any(_matches_any(title, patterns) for _, patterns in LAYOUT_MODEL_TITLE_RULES)
+
+
 def detect_layout(title: str, summary: str) -> str:
-    """優先從標題判斷套件配列，若標題未標註則從內文摘要輔助判斷。"""
+    """
+    優先從標題判斷套件配列（含明確配列與型號數字辨識）；
+    若標題明確為 40%/50% 等其他配列則直接回傳「其他配列」，避免掉入摘要誤判；
+    僅當標題完全未標註配列時才由摘要輔助判斷。
+    """
     for layout_label, patterns in LAYOUT_RULES:
         if _matches_any(title, patterns):
             return layout_label
+    for layout_label, patterns in LAYOUT_MODEL_TITLE_RULES:
+        if _matches_any(title, patterns):
+            return layout_label
+    if _matches_any(title, OTHER_LAYOUT_TITLE_PATTERNS):
+        return "其他配列"
     for layout_label, patterns in LAYOUT_RULES:
         if _matches_any(summary, patterns):
             return layout_label
@@ -434,28 +602,37 @@ def classify_with_llm(title: str, summary: str) -> Optional[dict[str, Optional[s
     return None
 
 
-def classify_article(title: str, summary: str) -> Optional[dict[str, Optional[str]]]:
+def classify_article(
+    title: str,
+    summary: str,
+    product_type: str = "",
+) -> Optional[dict[str, Optional[str]]]:
     """
     將文章歸類為三大焦點類別之一：kit / keycap (GMK or DCS) / switch。
-    不屬於這三類的雜談、桌墊、航插線、非 GMK/DCS 鍵帽回傳 None 予以過濾。
+    不屬於這三類的雜談、桌墊、航插線、單賣備件、非 GMK/DCS 鍵帽回傳 None 予以過濾。
     """
     title_clean = title.strip()
     combined = f"{title_clean} {summary}"
+    pt_lower = product_type.strip().lower()
 
-    # 1. 排除明顯非三大核心類別的周邊/雜談
+    # 0. Shopify 明確單賣加購件 / 零件類別直接排除
+    if pt_lower in {"easify_addon_product", "keyboard parts", "keyboard part"}:
+        return None
+
+    # 1. 排除無條件周邊、GMK 配件（QMX Clips / Color Samples）與明確單賣備件
     if _matches_any(title_clean, EXCLUDE_TITLE_PATTERNS):
         return None
 
-    # 2. 鍵帽（嚴格聚焦 GMK 與 DCS 兩大體系）
+    # 2. 鍵帽最優先判斷（嚴格聚焦 GMK 與 DCS 兩大體系，相容中英無空格邊界）
     is_gmk_title = _matches_any(title_clean, GMK_PATTERNS)
     is_dcs_title = _matches_any(title_clean, DCS_PATTERNS)
     if is_gmk_title or is_dcs_title:
         keycap_type = "GMK" if is_gmk_title else "DCS"
         subtag = None
         if keycap_type == "GMK":
-            if re.search(r"\bmtnu\b", combined, re.IGNORECASE):
+            if re.search(r"(?<![a-z0-9])mtnu(?![a-z0-9])", combined, re.IGNORECASE):
                 subtag = "MTNU"
-            elif re.search(r"\bcyl\b", combined, re.IGNORECASE):
+            elif re.search(r"(?<![a-z0-9])cyl(?![a-z0-9])", combined, re.IGNORECASE):
                 subtag = "Cyl"
         else:
             subtag = "SP DCS"
@@ -466,15 +643,30 @@ def classify_article(title: str, summary: str) -> Optional[dict[str, Optional[st
             "keycap_subtag": subtag,
         }
 
-    # 若標題明確是其他品牌鍵帽（非 GMK/DCS），直接過濾避免誤判成套件
-    if re.search(r"\b(keycap(s)?|pbtfans|epbt|jtk|domikey|kkb|keykobo|sa\s+|kat\s+|kam\s+|xda\s+)\b|鍵帽|键帽", title_clean, re.IGNORECASE):
-        if not _matches_any(title_clean, KIT_PATTERNS):
-            return None
+    # 3. 嚴格排除非 GMK/DCS 鍵帽、增補包、個性鍵帽與 Shopify Keysets 類型（絕不可落入 kit）
+    if pt_lower in {"keysets", "keyset", "keycaps", "keycap"}:
+        return None
+    if _matches_any(title_clean, NON_GMK_DCS_KEYCAP_PATTERNS):
+        return None
 
-    # 3. 軸體（Switches）
+    # 4. 單賣備件排除（除非標題同時明確為整機／套件本體）
+    is_explicit_kit_body = _matches_any(title_clean, EXPLICIT_KIT_BODY_PATTERNS)
+    if _matches_any(title_clean, STANDALONE_PART_PATTERNS) and not is_explicit_kit_body:
+        return None
+
+    # 5. 明確鍵盤主體（含磁軸鍵盤、客製化外殼、Beam Spring、套件等）優先於 switch
+    if is_explicit_kit_body:
+        return {
+            "category": "kit",
+            "layout": detect_layout(title_clean, summary),
+            "keycap_type": None,
+            "keycap_subtag": None,
+        }
+
+    # 6. 軸體（Switches，含中文具名軸體）
     is_switch_title = _matches_any(title_clean, SWITCH_TITLE_PATTERNS)
     has_switch_brand_in_title = any(b in title_clean.lower() for b in SWITCH_BRAND_KEYWORDS)
-    is_kit_title = _matches_any(title_clean, KIT_PATTERNS)
+    is_kit_title = _matches_any(title_clean, KIT_PATTERNS) or _matches_any_layout_model(title_clean)
 
     if is_switch_title or (has_switch_brand_in_title and not is_kit_title):
         return {
@@ -484,7 +676,7 @@ def classify_article(title: str, summary: str) -> Optional[dict[str, Optional[st
             "keycap_subtag": None,
         }
 
-    # 4. 套件（Kits）
+    # 7. 其餘套件（標題含配列或型號數字等套件特徵）
     if is_kit_title:
         return {
             "category": "kit",
@@ -493,13 +685,13 @@ def classify_article(title: str, summary: str) -> Optional[dict[str, Optional[st
             "keycap_subtag": None,
         }
 
-    # 5. 摘要補充檢查（僅針對 GMK / DCS 或明確軸體/套件）
+    # 8. 摘要補充檢查（僅針對 GMK / DCS 鍵帽）
     if _matches_any(summary, GMK_PATTERNS) and re.search(r"keycap|鍵帽|键帽|base\s*kit", summary, re.IGNORECASE):
         return {"category": "keycap", "layout": None, "keycap_type": "GMK", "keycap_subtag": None}
     if _matches_any(summary, DCS_PATTERNS) and re.search(r"keycap|鍵帽|键帽|signature\s+plastics", summary, re.IGNORECASE):
         return {"category": "keycap", "layout": None, "keycap_type": "DCS", "keycap_subtag": "SP DCS"}
 
-    # 6. 可選 LLM 輔助分類（僅當設定 GEMINI_API_KEY 時執行）
+    # 9. 可選 LLM 輔助分類（僅當設定 GEMINI_API_KEY 時執行）
     llm_result = classify_with_llm(title_clean, summary)
     if llm_result and llm_result.get("category") in {"kit", "keycap", "switch"}:
         return llm_result
@@ -754,9 +946,31 @@ def fetch_geekhack_items(session: requests.Session, enrich_pages: bool = True) -
 
 
 # ---------------------------------------------------------------------------
-# zFrontier (裝備前線) 爬蟲（社群多頁 API + en.zfrontier.com 多頁商店 JSON + HTML 備援）
+# zFrontier (裝備前線) 爬蟲（Playwright 中文社群情報專區 + en.zfrontier.com 商店 JSON 補充）
 # ---------------------------------------------------------------------------
-def _extract_zfrontier_records_from_json(payload: Any) -> tuple[list[dict[str, Any]], Optional[Any]]:
+def _first_nonempty_line(raw: Any) -> str:
+    if not raw:
+        return ""
+    for line in str(raw).splitlines():
+        cleaned = line.strip()
+        if cleaned:
+            return cleaned
+    return str(raw).strip()
+
+
+def _normalize_image_url(val: Any) -> str:
+    if not isinstance(val, str):
+        return ""
+    url = val.strip()
+    if url.startswith("//"):
+        url = "https:" + url
+    return url if url.startswith(("http://", "https://")) else ""
+
+
+def _extract_zfrontier_records_from_json(
+    payload: Any,
+    default_tz: Any = ZFRONTIER_TZ,
+) -> tuple[list[dict[str, Any]], Optional[Any]]:
     records: list[dict[str, Any]] = []
     if not isinstance(payload, dict):
         return records, None
@@ -780,36 +994,141 @@ def _extract_zfrontier_records_from_json(payload: Any) -> tuple[list[dict[str, A
     for row in raw_list:
         if not isinstance(row, dict):
             continue
-        title = row.get("title") or row.get("subject") or ""
+
+        raw_text = str(row.get("text") or row.get("summary") or row.get("desc") or row.get("content") or "").strip()
+        raw_title = _first_nonempty_line(row.get("title") or row.get("subject") or "")
+        title = raw_title or _first_nonempty_line(raw_text)
+
+        view_url = (row.get("view_url") or "").strip() if isinstance(row.get("view_url"), str) else ""
+        hash_id = (row.get("hash_id") or "").strip() if isinstance(row.get("hash_id"), str) else ""
         post_id = row.get("id") or row.get("flow_id") or row.get("post_id")
-        raw_url = row.get("url") or row.get("link") or (f"https://www.zfrontier.com/app/flow/{post_id}" if post_id else "")
+        raw_url = (
+            view_url
+            or (f"/app/flow/{hash_id}" if hash_id else "")
+            or (row.get("url") or "")
+            or (row.get("link") or "")
+            or (f"/app/flow/{post_id}" if post_id else "")
+        )
         if not title or not raw_url:
             continue
 
         thumb = ""
-        for img_key in ("cover", "cover_url", "thumb", "thumbnail", "image", "pic"):
-            val = row.get(img_key)
-            if isinstance(val, str) and val.startswith(("http://", "https://")):
-                thumb = val
-                break
+        imgs = row.get("imgs")
+        if isinstance(imgs, list) and imgs:
+            first_img = imgs[0]
+            if isinstance(first_img, str):
+                thumb = _normalize_image_url(first_img)
+            elif isinstance(first_img, dict):
+                thumb = _normalize_image_url(first_img.get("url") or first_img.get("src"))
+        if not thumb:
+            for img_key in ("cover", "cover_url", "thumb", "thumbnail", "image", "pic"):
+                candidate = _normalize_image_url(row.get(img_key))
+                if candidate:
+                    thumb = candidate
+                    break
         if not thumb and isinstance(row.get("images"), list) and row["images"]:
             first_img = row["images"][0]
             if isinstance(first_img, str):
-                thumb = first_img
+                thumb = _normalize_image_url(first_img)
             elif isinstance(first_img, dict):
-                thumb = first_img.get("url") or first_img.get("src") or ""
+                thumb = _normalize_image_url(first_img.get("url") or first_img.get("src"))
 
-        pub_val = row.get("ctime") or row.get("created_at") or row.get("publish_time") or row.get("time")
-        summary = row.get("summary") or row.get("desc") or row.get("content") or ""
+        pub_val = row.get("created_at") or row.get("ctime") or row.get("publish_time") or row.get("time")
+        published_at = parse_datetime_utc(pub_val, default_tz=default_tz) if pub_val else None
+
         records.append({
-            "title": str(title),
+            "title": title,
             "url": urljoin("https://www.zfrontier.com/", str(raw_url)),
             "thumbnail": thumb,
-            "summary": str(summary),
-            "classify_hint": "",
-            "published_at": pub_val,
+            "summary": raw_text,
+            "product_type": "",
+            "published_at": published_at,
+            "subsource": "community",
         })
     return records, next_offset
+
+
+def _fetch_zfrontier_community_playwright() -> list[dict[str, Any]]:
+    """
+    使用 Playwright 無頭瀏覽器開啟 zFrontier 機械鍵盤「情報」專區（/app/circle/1#2007），
+    向下捲動並攔截 /v2/flow/list JSON 回應，繞過直接請求 API 回傳 20001 的限制。
+    """
+    try:
+        from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+    except ImportError:
+        logger.warning("尚未安裝 playwright，無法透過無頭瀏覽器抓取 zFrontier 中文社群。")
+        return []
+
+    captured_records: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+    intercepted_batches = 0
+
+    logger.info("啟動 Playwright 抓取 zFrontier 中文社群「情報」專區: %s", ZFRONTIER_COMMUNITY_URL)
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                headless=True,
+                args=["--no-sandbox", "--disable-dev-shm-usage"],
+            )
+            context = browser.new_context(
+                user_agent=PLAYWRIGHT_USER_AGENT,
+                locale="zh-CN",
+                viewport={"width": 1280, "height": 900},
+            )
+            page = context.new_page()
+
+            def _handle_response(response) -> None:
+                nonlocal intercepted_batches
+                if "/v2/flow/list" not in response.url:
+                    return
+                try:
+                    if response.status != 200:
+                        return
+                    payload = response.json()
+                    extracted, _ = _extract_zfrontier_records_from_json(payload, default_tz=ZFRONTIER_TZ)
+                    if not extracted:
+                        return
+                    intercepted_batches += 1
+                    for rec in extracted:
+                        canon = canonicalize_url(rec["url"])
+                        if canon in seen_urls:
+                            continue
+                        seen_urls.add(canon)
+                        captured_records.append(rec)
+                except Exception as exc:
+                    logger.debug("解析 zFrontier /v2/flow/list 回應略過: %s", exc)
+
+            page.on("response", _handle_response)
+
+            try:
+                page.goto(ZFRONTIER_COMMUNITY_URL, wait_until="networkidle", timeout=30000)
+            except PlaywrightTimeoutError:
+                logger.info("zFrontier 頁面等待 networkidle 超時，繼續攔截已載入資料並捲動。")
+
+            page.wait_for_timeout(1500)
+
+            for scroll_idx in range(1, ZFRONTIER_PLAYWRIGHT_SCROLLS + 1):
+                page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                page.wait_for_timeout(ZFRONTIER_PLAYWRIGHT_SCROLL_WAIT_MS)
+                logger.debug(
+                    "zFrontier 捲動進度 %d/%d：目前累計攔截 %d 批、%d 筆不重複貼文",
+                    scroll_idx,
+                    ZFRONTIER_PLAYWRIGHT_SCROLLS,
+                    intercepted_batches,
+                    len(captured_records),
+                )
+
+            context.close()
+            browser.close()
+    except Exception as exc:
+        logger.warning("Playwright 抓取 zFrontier 中文社群失敗: %s", exc)
+
+    logger.info(
+        "zFrontier 中文社群（情報專區）Playwright 完成：攔截 %d 次 /v2/flow/list，取得 %d 筆不重複貼文",
+        intercepted_batches,
+        len(captured_records),
+    )
+    return captured_records
 
 
 def _extract_zfrontier_records_from_html(html_text: str, base_url: str) -> list[dict[str, Any]]:
@@ -832,8 +1151,9 @@ def _extract_zfrontier_records_from_html(html_text: str, base_url: str) -> list[
                             "url": urljoin(base_url, entry["url"]),
                             "thumbnail": entry.get("image", ""),
                             "summary": entry.get("description", ""),
-                            "classify_hint": "",
+                            "product_type": "",
                             "published_at": entry.get("datePublished"),
+                            "subsource": "html",
                         })
             except Exception:
                 pass
@@ -859,10 +1179,7 @@ def _extract_zfrontier_records_from_html(html_text: str, base_url: str) -> list[
         thumb = ""
         if img_el:
             src = img_el.get("data-src") or img_el.get("src") or ""
-            if src.startswith("//"):
-                src = "https:" + src
-            if src.startswith(("http://", "https://")):
-                thumb = src
+            thumb = _normalize_image_url(src)
 
         summary_el = card.find("p")
         summary = clean_text(summary_el.get_text(" ", strip=True), max_len=240) if summary_el else ""
@@ -875,15 +1192,16 @@ def _extract_zfrontier_records_from_html(html_text: str, base_url: str) -> list[
             "url": abs_url,
             "thumbnail": thumb,
             "summary": summary,
-            "classify_hint": "",
+            "product_type": "",
             "published_at": pub_raw,
+            "subsource": "html",
         })
 
     return records
 
 
 def _fetch_zfrontier_community_api(session: requests.Session) -> list[dict[str, Any]]:
-    """嘗試對 zFrontier 社群公開 API 進行多頁抓取（先預熱取得 Cookie 與 CSRF Token）。"""
+    """嘗試對 zFrontier 社群公開 API 進行多頁抓取（Playwright 不可用時的備援）。"""
     records: list[dict[str, Any]] = []
     csrf_token = ""
     try:
@@ -936,7 +1254,7 @@ def _fetch_zfrontier_community_api(session: requests.Session) -> list[dict[str, 
                 if not (resp.ok and "json" in resp.headers.get("Content-Type", "").lower()):
                     break
 
-                extracted, next_offset = _extract_zfrontier_records_from_json(resp.json())
+                extracted, next_offset = _extract_zfrontier_records_from_json(resp.json(), default_tz=ZFRONTIER_TZ)
                 if not extracted:
                     break
 
@@ -962,8 +1280,8 @@ def _fetch_zfrontier_community_api(session: requests.Session) -> list[dict[str, 
 
 def _fetch_zfrontier_en_products(session: requests.Session) -> list[dict[str, Any]]:
     """
-    對 zFrontier 官方國際站（en.zfrontier.com）進行多頁 JSON 抓取，
-    穩定回溯最新開團（Group Buy / Pre-Order）與現貨鍵盤套件、GMK/DCS 鍵帽與軸體。
+    對 zFrontier 官方國際站（en.zfrontier.com）進行多頁 JSON 抓取（2 頁），
+    作為中文社群情報的補充，提供開團（Group Buy / Pre-Order）與現貨套件、GMK/DCS 鍵帽與軸體。
     """
     records: list[dict[str, Any]] = []
     for page in range(1, ZFRONTIER_EN_MAX_PAGES + 1):
@@ -994,12 +1312,10 @@ def _fetch_zfrontier_en_products(session: requests.Session) -> list[dict[str, An
             if isinstance(images, list) and images:
                 first_img = images[0]
                 if isinstance(first_img, dict) and isinstance(first_img.get("src"), str):
-                    thumb = first_img["src"]
+                    thumb = _normalize_image_url(first_img["src"])
 
             body_html = prod.get("body_html") or ""
-            product_type = prod.get("product_type") or ""
-            tags = prod.get("tags") or []
-            tags_str = " ".join(str(t) for t in tags) if isinstance(tags, list) else str(tags)
+            product_type = (prod.get("product_type") or "").strip()
             pub_val = prod.get("published_at") or prod.get("created_at")
 
             records.append({
@@ -1007,8 +1323,9 @@ def _fetch_zfrontier_en_products(session: requests.Session) -> list[dict[str, An
                 "url": f"https://en.zfrontier.com/products/{handle}",
                 "thumbnail": thumb,
                 "summary": body_html,
-                "classify_hint": f"{product_type} {tags_str}".strip(),
+                "product_type": product_type,
                 "published_at": pub_val,
+                "subsource": "en_store",
             })
 
         if len(products) < ZFRONTIER_EN_PAGE_SIZE:
@@ -1047,11 +1364,13 @@ def fetch_zfrontier_items(session: requests.Session) -> list[NewsItem]:
     raw_records: list[dict[str, Any]] = []
     now_utc = datetime.now(timezone.utc)
 
-    # 1. 嘗試 zFrontier 中文社群 API 多頁抓取
-    community_records = _fetch_zfrontier_community_api(session)
+    # 1. 優先透過 Playwright 抓取 zFrontier 中文社群機械鍵盤「情報」專區
+    community_records = _fetch_zfrontier_community_playwright()
+    if not community_records:
+        community_records = _fetch_zfrontier_community_api(session)
     raw_records.extend(community_records)
 
-    # 2. 進行 zFrontier 官方多頁商品流回溯抓取（穩定提供 GB / Pre-Order / 新品）
+    # 2. 保留 en.zfrontier.com 官方商店 JSON（2 頁）作為補充
     en_records = _fetch_zfrontier_en_products(session)
     raw_records.extend(en_records)
 
@@ -1061,6 +1380,8 @@ def fetch_zfrontier_items(session: requests.Session) -> list[NewsItem]:
 
     items: list[NewsItem] = []
     seen_urls: set[str] = set()
+    community_kept = 0
+    store_kept = 0
 
     for rec in raw_records:
         canon_url = canonicalize_url(rec["url"])
@@ -1070,16 +1391,19 @@ def fetch_zfrontier_items(session: requests.Session) -> list[NewsItem]:
 
         title = strip_reply_prefix(clean_text(rec.get("title", ""), max_len=160))
         summary = clean_text(rec.get("summary", ""), max_len=240)
-        classify_hint = clean_text(rec.get("classify_hint", ""), max_len=160)
+        product_type = rec.get("product_type") or ""
         if not title:
             continue
 
-        classify_summary = f"{classify_hint} {summary}".strip() if classify_hint else summary
-        classification = classify_article(title, classify_summary)
+        classification = classify_article(title, summary, product_type=product_type)
         if classification is None:
             continue
 
-        items.append(NewsItem(
+        default_tz = ZFRONTIER_TZ if rec.get("subsource") == "community" else timezone.utc
+        published_at = parse_datetime_utc(rec.get("published_at"), default_tz=default_tz)
+        subsource = rec.get("subsource") or "zfrontier"
+
+        item = NewsItem(
             doc_id=make_doc_id(canon_url),
             title=title,
             category=classification["category"] or "kit",
@@ -1090,13 +1414,33 @@ def fetch_zfrontier_items(session: requests.Session) -> list[NewsItem]:
             url=canon_url,
             thumbnail=rec.get("thumbnail", ""),
             summary=summary or "來自 zFrontier 裝備前線最新客製化鍵盤社群情報，點擊前往原帖查看完整開團資訊。",
-            published_at=parse_datetime_utc(rec.get("published_at")),
+            published_at=published_at,
             fetched_at=now_utc,
-        ))
+        )
+        items.append(item)
+
+        if subsource == "community":
+            community_kept += 1
+            detail = item.layout or item.keycap_type or "-"
+            logger.info(
+                "  [zFrontier 中文社群][%s/%s] %s | %s",
+                item.category,
+                detail,
+                item.published_at.strftime("%Y-%m-%d %H:%M UTC"),
+                item.title,
+            )
+        else:
+            store_kept += 1
+
         if len(items) >= MAX_ITEMS_PER_SOURCE:
             break
 
-    logger.info("zFrontier 完成：共保留 %d 筆符合三大核心分類的情報", len(items))
+    logger.info(
+        "zFrontier 完成：共保留 %d 筆符合三大核心分類的情報（中文社群 %d 筆 + 國際站補充 %d 筆）",
+        len(items),
+        community_kept,
+        store_kept,
+    )
     return items
 
 
@@ -1179,23 +1523,88 @@ def sync_items_to_firestore(items: list[NewsItem]) -> tuple[int, int]:
 # 內建分類器單元測試（--self-test）
 # ---------------------------------------------------------------------------
 def run_self_test() -> None:
-    test_cases = [
-        ("[IC] Monolith 65 — CNC Anodized Aluminum 65% Custom Keyboard Kit", "", ("kit", "65%", None)),
-        ("[GB] Kage-80 TKL Custom Keyboard | Brass Weight", "", ("kit", "80% (TKL)", None)),
-        ("[IC] Solis Alice Ergo Split Mechanical Keyboard Kit", "", ("kit", "Alice / Ergo", None)),
-        ("[IC] GMK CYL Terracotta Noir — Double-Shot ABS Keycaps", "Designed for 60% and TKL", ("keycap", None, "GMK")),
-        ("[GB] GMK MTNU Slate Industrial Keycap Set", "", ("keycap", None, "GMK")),
-        ("[IC] SP DCS Paperwork R2 (Signature Plastics)", "", ("keycap", None, "DCS")),
-        ("HMX 冰霜線性軸新品發佈：長軸心 45g 提前觸底軸體", "", ("switch", None, None)),
-        ("【IC】Vanguard 75 客製化套件 電泳暖白 黃銅旋鈕", "", ("kit", "75%", None)),
-        ("[GB] Retro Deskmat Collection & Coiled Aviator Cable", "", None),
-        ("[In Stock] LeleDesign Curation Tempered Glass Pad", "", None),
-        ("[IC] PBTfans Neon R2 ABS Keycap Set", "", None),
+    # (title, summary, product_type, expected)
+    test_cases: list[tuple[str, str, str, Optional[tuple[str, Optional[str], Optional[str]]]]] = [
+        # 既有基礎案例
+        ("[IC] Monolith 65 — CNC Anodized Aluminum 65% Custom Keyboard Kit", "", "", ("kit", "65%", None)),
+        ("[GB] Kage-80 TKL Custom Keyboard | Brass Weight", "", "", ("kit", "80% (TKL)", None)),
+        ("[IC] Solis Alice Ergo Split Mechanical Keyboard Kit", "", "", ("kit", "Alice / Ergo", None)),
+        ("[IC] GMK CYL Terracotta Noir — Double-Shot ABS Keycaps", "Designed for 60% and TKL", "", ("keycap", None, "GMK")),
+        ("[GB] GMK MTNU Slate Industrial Keycap Set", "", "", ("keycap", None, "GMK")),
+        ("[IC] SP DCS Paperwork R2 (Signature Plastics)", "", "", ("keycap", None, "DCS")),
+        ("HMX 冰霜線性軸新品發佈：長軸心 45g 提前觸底軸體", "", "", ("switch", None, None)),
+        ("【IC】Vanguard 75 客製化套件 電泳暖白 黃銅旋鈕", "", "", ("kit", "75%", None)),
+        ("[GB] Retro Deskmat Collection & Coiled Aviator Cable", "", "", None),
+        ("[In Stock] LeleDesign Curation Tempered Glass Pad", "", "", None),
+        ("[IC] PBTfans Neon R2 ABS Keycap Set", "", "", None),
+
+        # GMK / DCS 中英無空格邊界與最優先判斷（避免誤判進 kit）
+        ("[GB] DCS Blurplish - 40's Kit | Group buy live to 12/9/26", "", "", ("keycap", None, "DCS")),
+        ("[GB] DCS SMRT R2 - New GB for Doo keyboard add-on kit!", "", "", ("keycap", None, "DCS")),
+        ("[IC] SP DCS白紫 鍵帽", "", "", ("keycap", None, "DCS")),
+        ("[GB] GMK CYL Denim R2 「丹宁」键帽", "", "", ("keycap", None, "GMK")),
+        ("[In Stock] GMK CYL Green Alert", "", "Keysets", ("keycap", None, "GMK")),
+
+        # 嚴格排除非 GMK/DCS 鍵帽與增補包（含 40% / Kit / Monokit / Shopify Keysets）
+        ("[IC] SA Paperwork - 40% Monokit", "", "", None),
+        ("[GB] DSS Drank Round 2 - 40% Monokit", "", "", None),
+        ("[GB] SA Paperwork - a 40% Keyset", "", "", None),
+        ("[IC] DSA Retro 40% Keycap Kit", "", "", None),
+        ("[In Stock] PBS Black on White (BOW)", "", "Keysets", None),
+        ("[In Stock] KAP Ghost Keyset", "", "Keysets", None),
+        ("[Buy 2 Get 1 Free] Child Kit Collection", "GMK SP PBT", "Keysets", None),
+        ("[In Stock] MW Gesha", "", "Keysets", None),
+        ("[抽奖]Raven Boy适配40%-70%配列键帽现货发售", "", "", None),
+        ("【IC】《契锋》阳极氧化-金属镂空键帽", "", "", None),
+        ("【GB】4U钛个性键帽——机械时间", "", "", None),
+        ("[Pre Order] PromoType x Arterlier Lin Curve Pack Artisan Keycaps for KBA50", "", "", None),
+
+        # 排除單賣備件與周邊（除非明確為整機／套件本體）
+        ("[GB] TMK Alps64 - 60% PCB for Alps", "", "", None),
+        ("星舰UM60磁轴双灯位480M直连PCB", "", "", None),
+        ("[GB] GS80-3000 R5 樱桃1000/3000系列兼容PCB", "", "", None),
+        ("[Pre Order] Extra Parts for Seal80 Dolch Edition", "", "", None),
+        ("[Pre Order] Add-on & Extra Parts for Promotype KBA50", "", "", None),
+        ("Glare 60 Top/Bottom Variant", "", "", None),
+        ("XYZ65 Brass Plate & Weight", "", "", None),
+        ("Badge", "", "easify_addon_product", None),
+        ("Weight", "", "easify_addon_product", None),
+        ("[Group Buy] Doo & Do.25 Extras", "", "Keyboard Parts", None),
+        ("[In Stock] GMK QMX Clips (Sound Dampening)", "", "Keysets", None),
+        ("[In Stock] GMK Color Samples", "", "Keysets", None),
+        ("有一个键盘收纳架前来报到", "", "", None),
+        ("[IC] Mub | 模块化桌面Hub", "", "", None),
+
+        # 明確鍵盤主體（含磁軸鍵盤、客製化外殼、Beam Spring、套件）優先於 switch 與備件詞
+        ("【GB代发】复古科技 | 古墨60磁轴键盘 | 兼容wooting pcb木壳", "", "", ("kit", "60%", None)),
+        ("【现货】FUSE 60 FE Gasket 磁轴/机械客制化外壳｜熔锻工业（含抽奖）", "", "", ("kit", "60%", None)),
+        ("Beam Spring 104+SSK+122+62 Reproduction Project! now shipping", "", "", ("kit", "100% / 98%", None)),
+        ("[GB] Geonworks Glare 60 FE 套件", "Supports split spacebar and split backspace", "", ("kit", "60%", None)),
+
+        # 中文具名軸體辨識
+        ("鬼刹轴——ghost slayer 轴", "", "", ("switch", None, None)),
+        ("【GB】夏日青轴v2 舒适干净的中频体验", "", "", ("switch", None, None)),
+        ("【GB】紫外光轴 顺滑脆响集中的键极客力作", "", "", ("switch", None, None)),
+        ("【IC】祢豆子茶轴 × 羽树｜4.0全键程微段落沙感码字茶轴", "", "", ("switch", None, None)),
+        ("【IC&抽奖】新品-Lavender cheese极致反差的脆轴！", "", "", ("switch", None, None)),
+
+        # 型號數字配列識別、split spacebar 修正、40%/50% 不掉入摘要誤判
+        ("【GB】JOLLY60现货团购", "", "", ("kit", "60%", None)),
+        ("【IC更新】Class60 V2", "Supports split spacebar & split right shift", "", ("kit", "60%", None)),
+        ("分享一块巧克力——Class60V2", "", "", ("kit", "60%", None)),
+        ("[IC] RHINO60 Custom Keyboard - JACKY DESIGN", "Features split spacebar support", "", ("kit", "60%", None)),
+        ("[In Stock] Smurve80 Mechanical Keyboard", "", "Keyboards", ("kit", "80% (TKL)", None)),
+        ("[IC] Radius 68: A Mac-Friendly Keyboard with Nacre", "", "", ("kit", "65%", None)),
+        ("[Pre Order] NAPE Aurora 96 Hot-Swappable Aluminum Mechanical Keyboard", "", "Keyboards", ("kit", "100% / 98%", None)),
+        ("[IC] Custom Keyboard Alpha", "Supports ANSI, ISO, split spacebar and split backspace", "", ("kit", "其他配列", None)),
+        ("[IC] Sumo_WKL | 40% keyboard with USB Hub", "Compared to a 60% board with split spacebar", "", ("kit", "其他配列", None)),
+        ("[Pre Order] PromoType Key Boy Advance 50 KBA50 Keyboard Kit", "Inspired by 65% layout and split spacebar", "", ("kit", "其他配列", None)),
+        ("【IC】SUI52 - 岁岁年年，碎碎念念 - 50%配列", "兼容60%卫星轴与分体空格", "", ("kit", "其他配列", None)),
     ]
 
     passed = 0
-    for title, summary, expected in test_cases:
-        result = classify_article(title, summary)
+    for title, summary, product_type, expected in test_cases:
+        result = classify_article(title, summary, product_type=product_type)
         actual = None if result is None else (result["category"], result["layout"], result["keycap_type"])
         assert actual == expected, f"分類錯誤：{title}\n  預期: {expected}\n  實際: {actual}"
         passed += 1
@@ -1211,7 +1620,38 @@ def run_self_test() -> None:
     parsed_lp = parse_geekhack_post_time("Fri, 04 December 2026, 06:11:00 by mugen_")
     assert parsed_lp == datetime(2026, 12, 4, 12, 11, 0, tzinfo=timezone.utc), f"列表時間解析異常: {parsed_lp}"
 
-    logger.info("自我測試通過：分類 %d / %d 項 + 標題前綴清理與首樓時間解析全部正確！", passed, len(test_cases))
+    # 測試 zFrontier 北京時間（Asia/Shanghai, UTC+8）轉 UTC 與 /v2/flow/list JSON 解析
+    parsed_bj = parse_datetime_utc("2026-11-29 00:41:56", default_tz=ZFRONTIER_TZ)
+    assert parsed_bj == datetime(2026, 11, 28, 16, 41, 56, tzinfo=timezone.utc), f"北京時間轉換異常: {parsed_bj}"
+
+    sample_zf_payload = {
+        "ok": 0,
+        "data": {
+            "offset": "next_123",
+            "list": [
+                {
+                    "hash_id": "abc123XYZ",
+                    "view_url": "/app/flow/abc123XYZ",
+                    "title": "[GB] Geonworks Glare 60 FE 套件\n第二行雜訊",
+                    "text": "Geonworks Glare 60 FE 開團介紹",
+                    "imgs": ["//img.zfrontier.com/post/glare60fe.jpg"],
+                    "created_at": "2026-11-29 00:41:56",
+                }
+            ],
+        },
+    }
+    zf_recs, next_off = _extract_zfrontier_records_from_json(sample_zf_payload, default_tz=ZFRONTIER_TZ)
+    assert next_off == "next_123" and len(zf_recs) == 1
+    assert zf_recs[0]["title"] == "[GB] Geonworks Glare 60 FE 套件"
+    assert zf_recs[0]["url"] == "https://www.zfrontier.com/app/flow/abc123XYZ"
+    assert zf_recs[0]["thumbnail"] == "https://img.zfrontier.com/post/glare60fe.jpg"
+    assert zf_recs[0]["published_at"] == datetime(2026, 11, 28, 16, 41, 56, tzinfo=timezone.utc)
+
+    logger.info(
+        "自我測試通過：分類 %d / %d 項 + Re: 清理 + Geekhack/zFrontier 時區轉換與 JSON 解析全部正確！",
+        passed,
+        len(test_cases),
+    )
 
 
 def main() -> int:
