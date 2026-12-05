@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
-KeyPulse Hub — 客製化機械鍵盤新品情報自動爬蟲與分類腳本
+KeyPulse Hub — 客製化機械鍵盤新品情報自動爬蟲與分類腳本（回溯增強版）
 ====================================================================
 資料來源：
-  1. Geekhack 原生 SMF RSS Feed：
-     - Interest Checks (IC): https://geekhack.org/index.php?action=.xml;type=rss;board=132
-     - Group Buys (GB):      https://geekhack.org/index.php?action=.xml;type=rss;board=70
-     並對單篇討論串進行輕量 HTML 解析，補抓首圖與更精確摘要。
+  1. Geekhack（SMF RSS + 討論區列表頁雙軌回溯 + 首樓解析）：
+     - Interest Checks (IC) RSS: https://geekhack.org/index.php?action=.xml;type=rss;board=132;limit=40
+     - Group Buys (GB) RSS:      https://geekhack.org/index.php?action=.xml;type=rss;board=70;limit=40
+     - 補掃討論區列表頁：board=132.0（IC）與 board=70.0（GB）
+     - 自動移除標題開頭 Re: 前綴，並進單篇討論串首樓抓取原始發帖時間、首圖與完整摘要。
   2. zFrontier (裝備前線)：
-     - 透過公開社群列表端點與網頁 HTML 雙重備援，抓取鍵盤情報與團購動態。
+     - 支援社群公開 API 多頁抓取（含 CSRF 初始化與 offset/page 分頁）、
+       en.zfrontier.com 官方商店 JSON 多頁回溯，以及 HTML 多頁備援解析。
 
 自動分類規則（三大核心焦點類別，其餘雜談/桌墊/航插線過濾排除）：
   - kit    : 套件（必填 layout：60% / 65% / 75% / 80% (TKL) / Alice / Ergo / 100% / 98% / Pad / Macro / 其他配列）
@@ -35,9 +37,15 @@ import re
 import sys
 import time
 from dataclasses import dataclass, asdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 from urllib.parse import urljoin, urlparse, urlunparse, parse_qs, urlencode
+
+try:
+    from zoneinfo import ZoneInfo
+    GEEKHACK_TZ = ZoneInfo("America/Chicago")
+except Exception:
+    GEEKHACK_TZ = timezone(timedelta(hours=-6))
 
 import feedparser
 import requests
@@ -61,19 +69,32 @@ USER_AGENT = (
     "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 KeyPulseHubBot/1.0"
 )
 REQUEST_TIMEOUT = 15
-POLITE_DELAY_SECONDS = 1.2
-MAX_ITEMS_PER_SOURCE = 25
+POLITE_DELAY_SECONDS = 0.8
+MAX_ITEMS_PER_SOURCE = 80
+GEEKHACK_RSS_LIMIT = 40
+ZFRONTIER_API_MAX_PAGES = 3
+ZFRONTIER_EN_MAX_PAGES = 3
+ZFRONTIER_EN_PAGE_SIZE = 50
+ZFRONTIER_HTML_MAX_PAGES = 3
 
 GEEKHACK_FEEDS = [
-    ("IC", "https://geekhack.org/index.php?action=.xml;type=rss;board=132"),
-    ("GB", "https://geekhack.org/index.php?action=.xml;type=rss;board=70"),
+    ("IC", f"https://geekhack.org/index.php?action=.xml;type=rss;board=132;limit={GEEKHACK_RSS_LIMIT}"),
+    ("GB", f"https://geekhack.org/index.php?action=.xml;type=rss;board=70;limit={GEEKHACK_RSS_LIMIT}"),
+]
+
+GEEKHACK_BOARD_URLS = [
+    ("IC", "https://geekhack.org/index.php?board=132.0"),
+    ("GB", "https://geekhack.org/index.php?board=70.0"),
 ]
 
 ZFRONTIER_API_ENDPOINTS = [
-    # 公開列表端點（裝備前線鍵盤 / 客製化 / 裝備情報流）
-    ("POST", "https://www.zfrontier.com/v2/flow/list", {"cid": 1, "page": 1, "sort": "new"}),
-    ("GET", "https://www.zfrontier.com/api/v2/flow/list?cid=1&page=1", None),
+    # 公開列表端點（裝備前線鍵盤 / 客製化 / 裝備情報流，支援多頁分頁）
+    ("POST", "https://www.zfrontier.com/v2/flow/list", {"cid": 1, "sort": "new"}),
+    ("POST", "https://www.zfrontier.com/v2/home/flow/list", {}),
+    ("GET", "https://www.zfrontier.com/api/v2/flow/list", {"cid": 1}),
 ]
+
+ZFRONTIER_EN_PRODUCTS_URL = "https://en.zfrontier.com/products.json"
 
 ZFRONTIER_HTML_URLS = [
     "https://www.zfrontier.com/app/circle/1",
@@ -87,6 +108,7 @@ EXCLUDE_TITLE_PATTERNS = [
     r"\bdeskmat(s)?\b",
     r"\bdesk\s*pad(s)?\b",
     r"\bmouse\s*pad(s)?\b",
+    r"\bglass\s*pad(s)?\b",
     r"\bcoiled\s+cable\b",
     r"\baviator\s+cable\b",
     r"\bwrist\s*rest(s)?\b",
@@ -233,6 +255,77 @@ def clean_text(raw: str, max_len: int = 240) -> str:
     return text
 
 
+def strip_reply_prefix(title: str) -> str:
+    """自動移除論壇回覆標題開頭的 Re: / RE: 前綴（支援多層 Re: Re:）。"""
+    if not title:
+        return ""
+    return re.sub(r"^(?:\s*re\s*[:：]\s*)+", "", title.strip(), flags=re.IGNORECASE).strip()
+
+
+def parse_geekhack_post_time(raw_text: str) -> Optional[datetime]:
+    """
+    解析 Geekhack SMF 首樓或列表頁的時間字串，並轉為 UTC aware datetime。
+    範例：
+      - « on: Thu, 15 October 2026, 16:05:08 »
+      - Fri, 04 December 2026, 06:11:00 by mugen_
+      - « on: Today at 01:23:45 » / « on: Yesterday at 11:22:33 PM »
+    """
+    if not raw_text:
+        return None
+
+    text = html.unescape(raw_text)
+    text = re.sub(r"\s+", " ", text).strip()
+    # 移除 SMF 外框符號與 "on:" / "Reply #N on:" 前綴
+    text = text.strip("«» ").strip()
+    text = re.sub(r"^(?:Reply\s*#\d+\s+)?on\s*:\s*", "", text, flags=re.IGNORECASE).strip()
+    # 移除列表頁 lastpost 的 "by username" 尾綴
+    text = re.sub(r"\s+by\s+.*$", "", text, flags=re.IGNORECASE).strip()
+    text = text.strip("«» ").strip()
+    if not text:
+        return None
+
+    # 處理 Today / Yesterday 相對時間（依 Geekhack 伺服器時區）
+    rel_match = re.match(
+        r"^(Today|Yesterday)\s+at\s+(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)$",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if rel_match:
+        day_word = rel_match.group(1).lower()
+        time_part = rel_match.group(2).strip()
+        now_gh = datetime.now(GEEKHACK_TZ)
+        base_date = now_gh.date() - (timedelta(days=1) if day_word == "yesterday" else timedelta(days=0))
+        for tfmt in ("%H:%M:%S", "%H:%M", "%I:%M:%S %p", "%I:%M %p"):
+            try:
+                parsed_t = datetime.strptime(time_part, tfmt).time()
+                local_dt = datetime.combine(base_date, parsed_t, tzinfo=GEEKHACK_TZ)
+                return local_dt.astimezone(timezone.utc)
+            except ValueError:
+                continue
+
+    # 處理標準 SMF 絕對時間格式
+    smf_formats = (
+        "%a, %d %B %Y, %H:%M:%S",
+        "%a, %d %b %Y, %H:%M:%S",
+        "%d %B %Y, %H:%M:%S",
+        "%d %b %Y, %H:%M:%S",
+        "%B %d, %Y, %I:%M:%S %p",
+        "%b %d, %Y, %I:%M:%S %p",
+        "%B %d, %Y, %H:%M:%S",
+        "%b %d, %Y, %H:%M:%S",
+        "%a, %d %B %Y, %I:%M:%S %p",
+        "%Y-%m-%d, %H:%M:%S",
+    )
+    for fmt in smf_formats:
+        try:
+            naive_dt = datetime.strptime(text, fmt)
+            return naive_dt.replace(tzinfo=GEEKHACK_TZ).astimezone(timezone.utc)
+        except ValueError:
+            continue
+
+    return None
+
+
 def parse_datetime_utc(value: Any) -> datetime:
     """將 RSS 時間、ISO 字串或 Unix timestamp 統一轉為 UTC aware datetime。"""
     if isinstance(value, datetime):
@@ -260,6 +353,10 @@ def parse_datetime_utc(value: Any) -> datetime:
             return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
         except Exception:
             pass
+        # 嘗試 Geekhack SMF 時間格式
+        gh_dt = parse_geekhack_post_time(text)
+        if gh_dt is not None:
+            return gh_dt
         # 嘗試常見 YYYY-MM-DD HH:MM 格式
         for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M", "%Y-%m-%d"):
             try:
@@ -411,7 +508,7 @@ def classify_article(title: str, summary: str) -> Optional[dict[str, Optional[st
 
 
 # ---------------------------------------------------------------------------
-# Geekhack 爬蟲（SMF RSS + 輕量單頁首圖補抓）
+# Geekhack 爬蟲（SMF RSS limit=40 + board 132.0/70.0 列表頁回溯 + 首樓解析）
 # ---------------------------------------------------------------------------
 def _is_valid_product_image(src: str) -> bool:
     if not src or src.startswith("data:"):
@@ -427,36 +524,114 @@ def _is_valid_product_image(src: str) -> bool:
     return lowered.startswith(("http://", "https://"))
 
 
-def enrich_geekhack_thread(session: requests.Session, thread_url: str) -> tuple[str, str]:
-    """對單篇 Geekhack 討論串進行輕量 HTML 解析，抓取第一張實拍/渲染圖與摘要。"""
+def enrich_geekhack_thread(session: requests.Session, thread_url: str) -> dict[str, Any]:
+    """
+    對單篇 Geekhack 討論串首頁（topic=xxxx.0）進行 HTML 解析：
+    抓取首樓（OP）完整標題（去除 Re:）、首樓原始發帖時間、第一張實拍/渲染圖與首樓摘要。
+    """
+    result: dict[str, Any] = {
+        "title": "",
+        "published_at": None,
+        "thumbnail": "",
+        "summary": "",
+    }
     try:
         resp = session.get(thread_url, timeout=REQUEST_TIMEOUT)
         resp.raise_for_status()
         soup = BeautifulSoup(resp.text, "html.parser")
-        post_inner = soup.select_one("div.post div.inner") or soup.select_one("div.inner")
-        if not post_inner:
-            return "", ""
+        first_post = soup.select_one("div.post_wrapper") or soup
 
-        thumbnail = ""
-        for img in post_inner.find_all("img"):
-            src = img.get("src") or img.get("data-src") or ""
-            abs_src = urljoin(thread_url, src)
-            if _is_valid_product_image(abs_src):
-                thumbnail = abs_src
-                break
+        # 1. 首樓標題
+        subject_el = first_post.select_one("h5[id^=subject_]") or soup.select_one("h5[id^=subject_]")
+        if subject_el:
+            result["title"] = strip_reply_prefix(clean_text(subject_el.get_text(" ", strip=True), max_len=160))
 
-        summary = clean_text(post_inner.get_text(" ", strip=True), max_len=240)
-        return thumbnail, summary
+        # 2. 首樓原始發帖時間（« on: Thu, 15 October 2026, 16:05:08 »）
+        time_el = first_post.select_one("div.keyinfo div.smalltext") or soup.select_one("div.keyinfo div.smalltext")
+        if time_el:
+            result["published_at"] = parse_geekhack_post_time(time_el.get_text(" ", strip=True))
+
+        # 3. 首樓首圖與摘要
+        post_inner = (
+            first_post.select_one("div.post div.inner")
+            or soup.select_one("div.post div.inner")
+            or soup.select_one("div.inner")
+        )
+        if post_inner:
+            for img in post_inner.find_all("img"):
+                src = img.get("src") or img.get("data-src") or ""
+                abs_src = urljoin(thread_url, src)
+                if _is_valid_product_image(abs_src):
+                    result["thumbnail"] = abs_src
+                    break
+            result["summary"] = clean_text(post_inner.get_text(" ", strip=True), max_len=240)
+
+        return result
     except Exception as exc:
-        logger.debug("Geekhack 討論串補抓失敗 (%s): %s", thread_url, exc)
-        return "", ""
+        logger.debug("Geekhack 討論串首樓補抓失敗 (%s): %s", thread_url, exc)
+        return result
+
+
+def _fetch_geekhack_board_candidates(
+    session: requests.Session,
+    board_tag: str,
+    board_url: str,
+) -> list[dict[str, Any]]:
+    """補掃 Geekhack 討論區列表頁（如 board=132.0 / board=70.0），略過置頂公告。"""
+    candidates: list[dict[str, Any]] = []
+    logger.info("補掃 Geekhack %s 列表頁: %s", board_tag, board_url)
+    try:
+        resp = session.get(board_url, timeout=REQUEST_TIMEOUT)
+        resp.raise_for_status()
+        soup = BeautifulSoup(resp.text, "html.parser")
+    except Exception as exc:
+        logger.warning("Geekhack 列表頁讀取失敗 (%s): %s", board_url, exc)
+        return candidates
+
+    for row in soup.select("table.table_grid tbody tr"):
+        # 略過置頂公告（stickybg / stickybg2）
+        row_classes = " ".join(row.get("class") or [])
+        td_classes = " ".join(
+            cls for td in row.find_all("td") for cls in (td.get("class") or [])
+        )
+        if "sticky" in row_classes.lower() or "stickybg" in td_classes.lower():
+            continue
+
+        span = row.select_one("span[id^=msg_]")
+        anchor = span.find("a", href=True) if span else row.select_one("td.subject a[href*='topic=']")
+        if not anchor:
+            continue
+
+        raw_url = urljoin(board_url, anchor["href"])
+        canon_url = canonicalize_url(raw_url)
+        title = strip_reply_prefix(clean_text(anchor.get_text(" ", strip=True), max_len=160))
+        if not title:
+            continue
+
+        lastpost_el = row.select_one("td.lastpost")
+        fallback_dt = parse_geekhack_post_time(lastpost_el.get_text(" ", strip=True)) if lastpost_el else None
+
+        candidates.append({
+            "board_tag": board_tag,
+            "canon_url": canon_url,
+            "title": title,
+            "summary": "",
+            "thumbnail": "",
+            "fallback_published_at": fallback_dt,
+            "from_rss": False,
+        })
+
+    logger.info("Geekhack %s 列表頁解析完成：取得 %d 筆非置頂主題", board_tag, len(candidates))
+    return candidates
 
 
 def fetch_geekhack_items(session: requests.Session, enrich_pages: bool = True) -> list[NewsItem]:
-    items: list[NewsItem] = []
+    candidates: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
     now_utc = datetime.now(timezone.utc)
 
+    # 1. 抓取 RSS（已加上 ;limit=40）
+    rss_added = 0
     for board_tag, feed_url in GEEKHACK_FEEDS:
         logger.info("抓取 Geekhack %s RSS: %s", board_tag, feed_url)
         try:
@@ -467,7 +642,7 @@ def fetch_geekhack_items(session: requests.Session, enrich_pages: bool = True) -
             logger.warning("Geekhack RSS 讀取失敗 (%s): %s", feed_url, exc)
             continue
 
-        for entry in parsed.entries[:MAX_ITEMS_PER_SOURCE]:
+        for entry in parsed.entries[:GEEKHACK_RSS_LIMIT]:
             raw_url = entry.get("link", "").strip()
             if not raw_url:
                 continue
@@ -476,77 +651,127 @@ def fetch_geekhack_items(session: requests.Session, enrich_pages: bool = True) -
                 continue
             seen_urls.add(canon_url)
 
-            raw_title = clean_text(entry.get("title", ""), max_len=160)
+            raw_title = strip_reply_prefix(clean_text(entry.get("title", ""), max_len=160))
             if not raw_title:
                 continue
 
             rss_summary_html = entry.get("summary") or entry.get("description") or ""
             summary = clean_text(rss_summary_html, max_len=240)
 
-            # 從 RSS HTML 先嘗試取圖
             thumbnail = ""
             if rss_summary_html:
                 rss_soup = BeautifulSoup(rss_summary_html, "html.parser")
                 for img in rss_soup.find_all("img"):
-                    candidate = urljoin(canon_url, img.get("src", ""))
-                    if _is_valid_product_image(candidate):
-                        thumbnail = candidate
+                    candidate_img = urljoin(canon_url, img.get("src", ""))
+                    if _is_valid_product_image(candidate_img):
+                        thumbnail = candidate_img
                         break
 
-            # 先執行初步分類；若非三大核心類別就不浪費請求去爬單頁
-            classification = classify_article(raw_title, summary)
-            if classification is None:
-                continue
-
-            # 補抓首圖與更完整摘要
-            if enrich_pages and (not thumbnail or len(summary) < 40):
-                time.sleep(POLITE_DELAY_SECONDS)
-                page_thumb, page_summary = enrich_geekhack_thread(session, canon_url)
-                if page_thumb:
-                    thumbnail = page_thumb
-                if len(page_summary) > len(summary):
-                    summary = page_summary
-                # 取得更完整摘要後再確認一次 layout / keycap_subtag
-                refined = classify_article(raw_title, summary)
-                if refined:
-                    classification = refined
-
             pub_raw = entry.get("published_parsed") or entry.get("published") or entry.get("updated")
-            published_at = parse_datetime_utc(pub_raw)
+            fallback_dt = parse_datetime_utc(pub_raw) if pub_raw else None
 
-            items.append(NewsItem(
-                doc_id=make_doc_id(canon_url),
-                title=raw_title,
-                category=classification["category"] or "kit",
-                layout=classification.get("layout"),
-                keycap_type=classification.get("keycap_type"),
-                keycap_subtag=classification.get("keycap_subtag"),
-                source="Geekhack",
-                url=canon_url,
-                thumbnail=thumbnail,
-                summary=summary or f"Geekhack {board_tag} 最新討論串，點擊查看完整規格、配重細節與團購排程。",
-                published_at=published_at,
-                fetched_at=now_utc,
-            ))
+            candidates.append({
+                "board_tag": board_tag,
+                "canon_url": canon_url,
+                "title": raw_title,
+                "summary": summary,
+                "thumbnail": thumbnail,
+                "fallback_published_at": fallback_dt,
+                "from_rss": True,
+            })
+            rss_added += 1
+
+    # 2. 補掃 board=132.0 與 board=70.0 列表頁，去重後併入候選清單
+    board_added = 0
+    for board_tag, board_url in GEEKHACK_BOARD_URLS:
+        board_candidates = _fetch_geekhack_board_candidates(session, board_tag, board_url)
+        for cand in board_candidates:
+            if cand["canon_url"] in seen_urls:
+                continue
+            seen_urls.add(cand["canon_url"])
+            candidates.append(cand)
+            board_added += 1
+        time.sleep(POLITE_DELAY_SECONDS)
+
+    logger.info(
+        "Geekhack 候選去重完成：RSS %d 筆 + 列表頁補掃新增 %d 筆 = 共 %d 篇獨立討論串",
+        rss_added,
+        board_added,
+        len(candidates),
+    )
+
+    # 3. 初步分類後進入首樓抓原始發帖時間、完整首樓標題（無 Re:）、首圖與摘要
+    items: list[NewsItem] = []
+    for cand in candidates:
+        title = strip_reply_prefix(cand["title"])
+        summary = cand["summary"]
+        thumbnail = cand["thumbnail"]
+        canon_url = cand["canon_url"]
+        board_tag = cand["board_tag"]
+
+        classification = classify_article(title, summary)
+        if classification is None:
+            continue
+
+        op_published_at: Optional[datetime] = None
+        if enrich_pages:
+            time.sleep(POLITE_DELAY_SECONDS)
+            op_info = enrich_geekhack_thread(session, canon_url)
+            if op_info.get("title"):
+                title = strip_reply_prefix(op_info["title"])
+            if op_info.get("published_at"):
+                op_published_at = op_info["published_at"]
+            if op_info.get("thumbnail"):
+                thumbnail = op_info["thumbnail"]
+            if op_info.get("summary"):
+                # 首樓摘要優先於 RSS 回覆內容或列表頁空白摘要
+                summary = op_info["summary"]
+            refined = classify_article(title, summary)
+            if refined:
+                classification = refined
+
+        published_at = op_published_at or cand.get("fallback_published_at") or now_utc
+
+        items.append(NewsItem(
+            doc_id=make_doc_id(canon_url),
+            title=title,
+            category=classification["category"] or "kit",
+            layout=classification.get("layout"),
+            keycap_type=classification.get("keycap_type"),
+            keycap_subtag=classification.get("keycap_subtag"),
+            source="Geekhack",
+            url=canon_url,
+            thumbnail=thumbnail,
+            summary=summary or f"Geekhack {board_tag} 最新討論串，點擊查看完整規格、配重細節與團購排程。",
+            published_at=published_at,
+            fetched_at=now_utc,
+        ))
+        if len(items) >= MAX_ITEMS_PER_SOURCE:
+            break
 
     logger.info("Geekhack 完成：共保留 %d 筆符合三大核心分類的情報", len(items))
     return items
 
 
 # ---------------------------------------------------------------------------
-# zFrontier (裝備前線) 爬蟲（API + HTML 雙重備援）
+# zFrontier (裝備前線) 爬蟲（社群多頁 API + en.zfrontier.com 多頁商店 JSON + HTML 備援）
 # ---------------------------------------------------------------------------
-def _extract_zfrontier_records_from_json(payload: Any) -> list[dict[str, Any]]:
+def _extract_zfrontier_records_from_json(payload: Any) -> tuple[list[dict[str, Any]], Optional[Any]]:
     records: list[dict[str, Any]] = []
     if not isinstance(payload, dict):
-        return records
+        return records, None
 
-    # 支援常見 data.list / data.items / list 結構
+    # 若明確回傳非 0 錯誤碼（例如 20001 頻率限制），直接停止分頁
+    if "ok" in payload and payload.get("ok") not in (0, True):
+        return records, None
+
     data = payload.get("data", payload)
     raw_list = []
+    next_offset: Optional[Any] = None
     if isinstance(data, list):
         raw_list = data
     elif isinstance(data, dict):
+        next_offset = data.get("offset") or data.get("next_offset") or data.get("cursor")
         for key in ("list", "items", "flows", "posts", "articles"):
             if isinstance(data.get(key), list):
                 raw_list = data[key]
@@ -581,16 +806,17 @@ def _extract_zfrontier_records_from_json(payload: Any) -> list[dict[str, Any]]:
             "url": urljoin("https://www.zfrontier.com/", str(raw_url)),
             "thumbnail": thumb,
             "summary": str(summary),
+            "classify_hint": "",
             "published_at": pub_val,
         })
-    return records
+    return records, next_offset
 
 
 def _extract_zfrontier_records_from_html(html_text: str, base_url: str) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     soup = BeautifulSoup(html_text, "html.parser")
 
-    # 1. 嘗試解析內嵌 __INITIAL_STATE__ / __NUXT__ / application/ld+json
+    # 1. 嘗試解析內嵌 application/ld+json
     for script in soup.find_all("script"):
         text = script.string or ""
         if not text:
@@ -606,6 +832,7 @@ def _extract_zfrontier_records_from_html(html_text: str, base_url: str) -> list[
                             "url": urljoin(base_url, entry["url"]),
                             "thumbnail": entry.get("image", ""),
                             "summary": entry.get("description", ""),
+                            "classify_hint": "",
                             "published_at": entry.get("datePublished"),
                         })
             except Exception:
@@ -648,8 +875,170 @@ def _extract_zfrontier_records_from_html(html_text: str, base_url: str) -> list[
             "url": abs_url,
             "thumbnail": thumb,
             "summary": summary,
+            "classify_hint": "",
             "published_at": pub_raw,
         })
+
+    return records
+
+
+def _fetch_zfrontier_community_api(session: requests.Session) -> list[dict[str, Any]]:
+    """嘗試對 zFrontier 社群公開 API 進行多頁抓取（先預熱取得 Cookie 與 CSRF Token）。"""
+    records: list[dict[str, Any]] = []
+    csrf_token = ""
+    try:
+        warmup = session.get("https://www.zfrontier.com/app/circle/1", timeout=REQUEST_TIMEOUT)
+        if warmup.ok:
+            match = re.search(r"window\.csrf_token\s*=\s*['\"]([^'\"]+)['\"]", warmup.text)
+            if match:
+                csrf_token = match.group(1)
+    except Exception as exc:
+        logger.debug("zFrontier 社群頁預熱略過: %s", exc)
+
+    base_headers = {
+        "Referer": "https://www.zfrontier.com/app/circle/1",
+        "Origin": "https://www.zfrontier.com",
+        "X-Requested-With": "XMLHttpRequest",
+        "X-CLIENT-LOCALE": "zh-CN",
+    }
+    if csrf_token:
+        base_headers["X-CSRF-TOKEN"] = csrf_token
+
+    for method, endpoint, base_payload in ZFRONTIER_API_ENDPOINTS:
+        endpoint_records: list[dict[str, Any]] = []
+        offset: Optional[Any] = None
+        seen_offsets: set[str] = set()
+
+        for page in range(1, ZFRONTIER_API_MAX_PAGES + 1):
+            try:
+                logger.info("嘗試抓取 zFrontier 社群 API (第 %d 頁): %s", page, endpoint)
+                req_params = dict(base_payload or {})
+                if offset is not None:
+                    req_params["offset"] = offset
+                else:
+                    req_params["page"] = page
+
+                if method == "POST":
+                    resp = session.post(
+                        endpoint,
+                        data=req_params,
+                        headers={**base_headers, "Content-Type": "application/x-www-form-urlencoded"},
+                        timeout=REQUEST_TIMEOUT,
+                    )
+                else:
+                    resp = session.get(
+                        endpoint,
+                        params=req_params,
+                        headers=base_headers,
+                        timeout=REQUEST_TIMEOUT,
+                    )
+
+                if not (resp.ok and "json" in resp.headers.get("Content-Type", "").lower()):
+                    break
+
+                extracted, next_offset = _extract_zfrontier_records_from_json(resp.json())
+                if not extracted:
+                    break
+
+                endpoint_records.extend(extracted)
+                if next_offset is not None:
+                    offset_key = str(next_offset)
+                    if offset_key in seen_offsets:
+                        break
+                    seen_offsets.add(offset_key)
+                    offset = next_offset
+                time.sleep(POLITE_DELAY_SECONDS)
+            except Exception as exc:
+                logger.debug("zFrontier 社群 API 第 %d 頁略過 (%s): %s", page, endpoint, exc)
+                break
+
+        if endpoint_records:
+            logger.info("zFrontier 社群 API 成功取得 %d 筆原始資料 (%s)", len(endpoint_records), endpoint)
+            records.extend(endpoint_records)
+            break
+
+    return records
+
+
+def _fetch_zfrontier_en_products(session: requests.Session) -> list[dict[str, Any]]:
+    """
+    對 zFrontier 官方國際站（en.zfrontier.com）進行多頁 JSON 抓取，
+    穩定回溯最新開團（Group Buy / Pre-Order）與現貨鍵盤套件、GMK/DCS 鍵帽與軸體。
+    """
+    records: list[dict[str, Any]] = []
+    for page in range(1, ZFRONTIER_EN_MAX_PAGES + 1):
+        url = f"{ZFRONTIER_EN_PRODUCTS_URL}?limit={ZFRONTIER_EN_PAGE_SIZE}&page={page}"
+        logger.info("抓取 zFrontier 官方商品流 (第 %d/%d 頁): %s", page, ZFRONTIER_EN_MAX_PAGES, url)
+        try:
+            resp = session.get(url, timeout=REQUEST_TIMEOUT)
+            resp.raise_for_status()
+            payload = resp.json()
+        except Exception as exc:
+            logger.warning("zFrontier 官方商品流第 %d 頁失敗: %s", page, exc)
+            break
+
+        products = payload.get("products") if isinstance(payload, dict) else None
+        if not isinstance(products, list) or not products:
+            break
+
+        for prod in products:
+            if not isinstance(prod, dict):
+                continue
+            handle = (prod.get("handle") or "").strip()
+            title = (prod.get("title") or "").strip()
+            if not handle or not title:
+                continue
+
+            thumb = ""
+            images = prod.get("images")
+            if isinstance(images, list) and images:
+                first_img = images[0]
+                if isinstance(first_img, dict) and isinstance(first_img.get("src"), str):
+                    thumb = first_img["src"]
+
+            body_html = prod.get("body_html") or ""
+            product_type = prod.get("product_type") or ""
+            tags = prod.get("tags") or []
+            tags_str = " ".join(str(t) for t in tags) if isinstance(tags, list) else str(tags)
+            pub_val = prod.get("published_at") or prod.get("created_at")
+
+            records.append({
+                "title": title,
+                "url": f"https://en.zfrontier.com/products/{handle}",
+                "thumbnail": thumb,
+                "summary": body_html,
+                "classify_hint": f"{product_type} {tags_str}".strip(),
+                "published_at": pub_val,
+            })
+
+        if len(products) < ZFRONTIER_EN_PAGE_SIZE:
+            break
+        time.sleep(POLITE_DELAY_SECONDS)
+
+    logger.info("zFrontier 官方商品流多頁完成：共取得 %d 筆原始項目", len(records))
+    return records
+
+
+def _fetch_zfrontier_html_pages(session: requests.Session) -> list[dict[str, Any]]:
+    """HTML 多頁解析備援。"""
+    records: list[dict[str, Any]] = []
+    html_targets: list[str] = []
+    for base_url in ZFRONTIER_HTML_URLS:
+        html_targets.append(base_url)
+        if "/circle/" in base_url:
+            for page in range(2, ZFRONTIER_HTML_MAX_PAGES + 1):
+                html_targets.append(f"{base_url}?page={page}")
+
+    for html_url in html_targets:
+        try:
+            logger.info("改用 HTML 解析 zFrontier: %s", html_url)
+            resp = session.get(html_url, timeout=REQUEST_TIMEOUT)
+            if resp.ok:
+                extracted = _extract_zfrontier_records_from_html(resp.text, html_url)
+                records.extend(extracted)
+            time.sleep(POLITE_DELAY_SECONDS)
+        except Exception as exc:
+            logger.warning("zFrontier HTML 抓取失敗 (%s): %s", html_url, exc)
 
     return records
 
@@ -658,59 +1047,35 @@ def fetch_zfrontier_items(session: requests.Session) -> list[NewsItem]:
     raw_records: list[dict[str, Any]] = []
     now_utc = datetime.now(timezone.utc)
 
-    # 先嘗試公開 API 端點
-    for method, endpoint, payload in ZFRONTIER_API_ENDPOINTS:
-        try:
-            logger.info("嘗試抓取 zFrontier API: %s", endpoint)
-            if method == "POST":
-                resp = session.post(
-                    endpoint,
-                    json=payload,
-                    headers={"Referer": "https://www.zfrontier.com/app/circle/1", "X-Requested-With": "XMLHttpRequest"},
-                    timeout=REQUEST_TIMEOUT,
-                )
-            else:
-                resp = session.get(
-                    endpoint,
-                    headers={"Referer": "https://www.zfrontier.com/app/circle/1", "X-Requested-With": "XMLHttpRequest"},
-                    timeout=REQUEST_TIMEOUT,
-                )
-            if resp.ok and "json" in resp.headers.get("Content-Type", "").lower():
-                extracted = _extract_zfrontier_records_from_json(resp.json())
-                if extracted:
-                    raw_records.extend(extracted)
-                    break
-        except Exception as exc:
-            logger.debug("zFrontier API 端點略過 (%s): %s", endpoint, exc)
+    # 1. 嘗試 zFrontier 中文社群 API 多頁抓取
+    community_records = _fetch_zfrontier_community_api(session)
+    raw_records.extend(community_records)
 
-    # 若 API 無資料，改用 HTML 解析備援
+    # 2. 進行 zFrontier 官方多頁商品流回溯抓取（穩定提供 GB / Pre-Order / 新品）
+    en_records = _fetch_zfrontier_en_products(session)
+    raw_records.extend(en_records)
+
+    # 3. 若上述皆無資料，退回多頁 HTML 解析備援
     if not raw_records:
-        for html_url in ZFRONTIER_HTML_URLS:
-            try:
-                logger.info("改用 HTML 解析 zFrontier: %s", html_url)
-                resp = session.get(html_url, timeout=REQUEST_TIMEOUT)
-                if resp.ok:
-                    extracted = _extract_zfrontier_records_from_html(resp.text, html_url)
-                    raw_records.extend(extracted)
-                time.sleep(POLITE_DELAY_SECONDS)
-            except Exception as exc:
-                logger.warning("zFrontier HTML 抓取失敗 (%s): %s", html_url, exc)
+        raw_records.extend(_fetch_zfrontier_html_pages(session))
 
     items: list[NewsItem] = []
     seen_urls: set[str] = set()
 
-    for rec in raw_records[: MAX_ITEMS_PER_SOURCE * 2]:
+    for rec in raw_records:
         canon_url = canonicalize_url(rec["url"])
         if canon_url in seen_urls:
             continue
         seen_urls.add(canon_url)
 
-        title = clean_text(rec.get("title", ""), max_len=160)
+        title = strip_reply_prefix(clean_text(rec.get("title", ""), max_len=160))
         summary = clean_text(rec.get("summary", ""), max_len=240)
+        classify_hint = clean_text(rec.get("classify_hint", ""), max_len=160)
         if not title:
             continue
 
-        classification = classify_article(title, summary)
+        classify_summary = f"{classify_hint} {summary}".strip() if classify_hint else summary
+        classification = classify_article(title, classify_summary)
         if classification is None:
             continue
 
@@ -824,6 +1189,7 @@ def run_self_test() -> None:
         ("HMX 冰霜線性軸新品發佈：長軸心 45g 提前觸底軸體", "", ("switch", None, None)),
         ("【IC】Vanguard 75 客製化套件 電泳暖白 黃銅旋鈕", "", ("kit", "75%", None)),
         ("[GB] Retro Deskmat Collection & Coiled Aviator Cable", "", None),
+        ("[In Stock] LeleDesign Curation Tempered Glass Pad", "", None),
         ("[IC] PBTfans Neon R2 ABS Keycap Set", "", None),
     ]
 
@@ -834,7 +1200,18 @@ def run_self_test() -> None:
         assert actual == expected, f"分類錯誤：{title}\n  預期: {expected}\n  實際: {actual}"
         passed += 1
 
-    logger.info("分類器自我測試通過：%d / %d 項案例完全正確！", passed, len(test_cases))
+    # 測試 Re: 前綴自動清理
+    assert strip_reply_prefix("Re: [IC] GMK CYL nuSignal") == "[IC] GMK CYL nuSignal"
+    assert strip_reply_prefix("Re: RE: [GB] GMK Salamander") == "[GB] GMK Salamander"
+    assert strip_reply_prefix("[IC] Horizon TKL") == "[IC] Horizon TKL"
+
+    # 測試 Geekhack SMF 首樓發帖時間解析（CST = UTC-6）
+    parsed_dec = parse_geekhack_post_time("« on: Fri, 04 December 2026, 06:11:00 »")
+    assert parsed_dec == datetime(2026, 12, 4, 12, 11, 0, tzinfo=timezone.utc), f"時間解析異常: {parsed_dec}"
+    parsed_lp = parse_geekhack_post_time("Fri, 04 December 2026, 06:11:00 by mugen_")
+    assert parsed_lp == datetime(2026, 12, 4, 12, 11, 0, tzinfo=timezone.utc), f"列表時間解析異常: {parsed_lp}"
+
+    logger.info("自我測試通過：分類 %d / %d 項 + 標題前綴清理與首樓時間解析全部正確！", passed, len(test_cases))
 
 
 def main() -> int:
