@@ -2,7 +2,8 @@ name: Update KeyPulse Hub Keyboard News
 
 on:
   schedule:
-    - cron: '0 */6 * * *'
+    # 每 24 小時執行一次（每日 UTC 00:00，即台北時間早上 08:00）
+    - cron: '0 0 * * *'
   workflow_dispatch:
     inputs:
       dry_run:

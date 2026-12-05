@@ -24,7 +24,7 @@
 │   └── requirements.txt        # Python 依賴套件清單
 └── .github/
     └── workflows/
-        └── update_news.yml     # GitHub Actions 每 6 小時自動定時更新資料庫
+        └── update_news.yml     # GitHub Actions 每 24 小時自動定時更新資料庫
 ```
 
 ---
@@ -39,13 +39,13 @@
 ### 步驟 2：於 Google Cloud Console 限制 Firebase Web API Key
 1. 前往 Google Cloud Console → **API 和服務** → **憑證** → 點選 Web API Key。
 2. **應用程式限制**：選擇「網站（HTTP 參照網址）」，僅允許 `https://<your-username>.github.io/*`。
-3. **API 限制**：僅勾選 **Cloud Firestore API**。
+3. **API 限制**：僅勾選 **Cloud Firestore API**（若啟用 App Check 請一併勾選 **Firebase App Check API**）。
 
-### 步驟 3：設定 GitHub Secrets 啟動每 6 小時自動爬蟲
+### 步驟 3：設定 GitHub Secrets 啟動每 24 小時自動爬蟲
 1. 於 GitHub Repository → **Settings** → **Secrets and variables** → **Actions** 新增：
    - `FIREBASE_SERVICE_ACCOUNT`：Firebase Service Account 私密金鑰 JSON 內容（切勿提交至 Git）。
    - *(選填)* `GEMINI_API_KEY`：啟用 LLM 輔助分類時使用。
-2. 於 **Actions** 手動觸發 `Update KeyPulse Hub Keyboard News` 驗證同步。
+2. 於 **Actions** 手動觸發 `Update KeyPulse Hub Keyboard News` 驗證同步；之後排程將每 24 小時（每日 UTC 00:00 / 台北時間 08:00）自動執行一次。
 
 ---
 
