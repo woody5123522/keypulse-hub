@@ -27,8 +27,8 @@ export const firebaseConfig = {
  *   Firebase Console → App Check，再將公開的網站金鑰 (Site Key) 填入下方 RECAPTCHA_SITE_KEY。
  * - 同時請在 Google Cloud Console 的 Web API Key 限制中勾選「Firebase App Check API」。
  */
-export const APP_CHECK_PROVIDER = "recaptcha_v3"; // "recaptcha_v3" | "recaptcha_enterprise"
-export const RECAPTCHA_SITE_KEY = "";
+export const APP_CHECK_PROVIDER = "recaptcha_enterprise"; // "recaptcha_v3" | "recaptcha_enterprise"
+export const RECAPTCHA_SITE_KEY = "6LeB_z8uAAAAANHbSOZGZ4VKFJ8ba_A64tsswIwW";
 
 /**
  * 檢查是否已填入有效的 Firebase 設定值
