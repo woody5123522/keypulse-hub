@@ -741,8 +741,12 @@ function buildCardHtml(item) {
 
   const hiddenFlagHtml = item.hidden ? `<span class="tag tag-hidden-flag">已隱藏</span>` : "";
 
-  const mediaContent = item.thumbnail
-    ? `<img class="card-thumb" src="${escapeHtml(item.thumbnail)}" alt="${escapeHtml(item.title)}" decoding="async" data-fallback-label="${escapeHtml(item.layout || item.keycap_type || item.category.toUpperCase())}" />`
+  const normalizedThumb = item.thumbnail && item.thumbnail.startsWith("//")
+    ? `https:${item.thumbnail}`
+    : item.thumbnail;
+
+  const mediaContent = normalizedThumb
+    ? `<img class="card-thumb" src="${escapeHtml(normalizedThumb)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback-label="${escapeHtml(item.layout || item.keycap_type || item.category.toUpperCase())}" />`
     : buildPlaceholderHtml(item);
 
   return `
@@ -872,7 +876,7 @@ function renderAll() {
         const origSrc = img.getAttribute("src");
         window.setTimeout(() => {
           if (img.isConnected && origSrc) img.src = origSrc;
-        }, 120);
+        }, 600);
         return;
       }
       const label = img.dataset.fallbackLabel || "KEYPULSE";
