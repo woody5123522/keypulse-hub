@@ -1566,3 +1566,18 @@ code {
     max-width: none;
   }
 }
+
+/* ============================================================================
+ * Firebase App Check — reCAPTCHA 保護徽章（移至右上角，避開頂部 64px 導覽列）
+ * ============================================================================ */
+div[id^="fire_app_check_"] {
+  display: block !important;
+}
+
+.grecaptcha-badge {
+  top: 76px !important;
+  bottom: auto !important;
+  z-index: 35 !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45) !important;
+}
+
