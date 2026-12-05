@@ -372,20 +372,24 @@ def create_http_session() -> requests.Session:
 
 
 def canonicalize_url(raw_url: str) -> str:
-    """移除追蹤參數與雜湊，產生穩定一致的標準 URL 以便去重。"""
+    """移除追蹤參數與雜湊，嚴格限制 http/https 協定並產生穩定一致的標準 URL。"""
     parsed = urlparse(raw_url.strip())
+    scheme = (parsed.scheme or "https").lower()
+    if scheme not in ("http", "https") or not parsed.netloc:
+        return ""
     # Geekhack 保留 topic=xxxx.0 格式
     if "geekhack.org" in parsed.netloc.lower():
         qs = parse_qs(parsed.query)
         if "topic" in qs and qs["topic"]:
             topic_id = qs["topic"][0].split(".")[0]
-            return f"https://geekhack.org/index.php?topic={topic_id}.0"
+            if topic_id.isdigit():
+                return f"https://geekhack.org/index.php?topic={topic_id}.0"
     clean_query = {
         k: v for k, v in parse_qs(parsed.query).items()
         if not k.lower().startswith(("utm_", "ref", "fbclid", "gclid", "phpsessid"))
     }
     return urlunparse((
-        parsed.scheme or "https",
+        scheme,
         parsed.netloc.lower(),
         parsed.path.rstrip("/") or "/",
         "",
@@ -568,7 +572,7 @@ def classify_with_llm(title: str, summary: str) -> Optional[dict[str, Optional[s
 
     endpoint = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"gemini-2.0-flash:generateContent?key={api_key}"
+        "gemini-2.0-flash:generateContent"
     )
     prompt = (
         "You are a custom mechanical keyboard product classifier. Classify the following post "
@@ -585,6 +589,7 @@ def classify_with_llm(title: str, summary: str) -> Optional[dict[str, Optional[s
     try:
         resp = requests.post(
             endpoint,
+            headers={"x-goog-api-key": api_key},
             json={
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
@@ -796,6 +801,8 @@ def _fetch_geekhack_board_candidates(
 
         raw_url = urljoin(board_url, anchor["href"])
         canon_url = canonicalize_url(raw_url)
+        if not canon_url:
+            continue
         title = strip_reply_prefix(clean_text(anchor.get_text(" ", strip=True), max_len=160))
         if not title:
             continue
@@ -839,7 +846,7 @@ def fetch_geekhack_items(session: requests.Session, enrich_pages: bool = True) -
             if not raw_url:
                 continue
             canon_url = canonicalize_url(raw_url)
-            if canon_url in seen_urls:
+            if not canon_url or canon_url in seen_urls:
                 continue
             seen_urls.add(canon_url)
 
@@ -1091,7 +1098,7 @@ def _fetch_zfrontier_community_playwright() -> list[dict[str, Any]]:
                     intercepted_batches += 1
                     for rec in extracted:
                         canon = canonicalize_url(rec["url"])
-                        if canon in seen_urls:
+                        if not canon or canon in seen_urls:
                             continue
                         seen_urls.add(canon)
                         captured_records.append(rec)
@@ -1385,7 +1392,7 @@ def fetch_zfrontier_items(session: requests.Session) -> list[NewsItem]:
 
     for rec in raw_records:
         canon_url = canonicalize_url(rec["url"])
-        if canon_url in seen_urls:
+        if not canon_url or canon_url in seen_urls:
             continue
         seen_urls.add(canon_url)
 
