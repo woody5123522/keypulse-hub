@@ -22,6 +22,15 @@ export const firebaseConfig = {
 };
 
 /**
+ * Firebase App Check 防機器人設定（保護 Firestore 免於 AI / 自動化腳本惡意刷讀）
+ * - 取得方式：建立 reCAPTCHA v3（或 Enterprise）網站金鑰，將密鑰 (Secret Key) 註冊至
+ *   Firebase Console → App Check，再將公開的網站金鑰 (Site Key) 填入下方 RECAPTCHA_SITE_KEY。
+ * - 同時請在 Google Cloud Console 的 Web API Key 限制中勾選「Firebase App Check API」。
+ */
+export const APP_CHECK_PROVIDER = "recaptcha_v3"; // "recaptcha_v3" | "recaptcha_enterprise"
+export const RECAPTCHA_SITE_KEY = "";
+
+/**
  * 檢查是否已填入有效的 Firebase 設定值
  * @returns {boolean}
  */
@@ -31,4 +40,16 @@ export function isFirebaseConfigured() {
     const val = firebaseConfig[key];
     return typeof val === "string" && val.trim().length > 0 && !val.includes("PASTE_");
   });
+}
+
+/**
+ * 檢查是否已填入 reCAPTCHA Site Key 以啟用 Firebase App Check
+ * @returns {boolean}
+ */
+export function isAppCheckConfigured() {
+  return (
+    typeof RECAPTCHA_SITE_KEY === "string" &&
+    RECAPTCHA_SITE_KEY.trim().length > 0 &&
+    !RECAPTCHA_SITE_KEY.includes("PASTE_")
+  );
 }

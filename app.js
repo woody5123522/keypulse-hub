@@ -11,7 +11,13 @@
  * - 所有列表與分類結果強制依 `published_at`（文章原始發帖時間）由新到舊（Descending）排序
  */
 
-import { firebaseConfig, isFirebaseConfigured } from "./firebase-config.js";
+import {
+  firebaseConfig,
+  isFirebaseConfigured,
+  APP_CHECK_PROVIDER,
+  RECAPTCHA_SITE_KEY,
+  isAppCheckConfigured,
+} from "./firebase-config.js";
 
 const FIREBASE_SDK_VERSION = "10.12.2";
 const FIREBASE_CDN_BASE = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}`;
@@ -349,6 +355,25 @@ async function initFirestoreFeed() {
     ]);
 
     const app = appMod.initializeApp(firebaseConfig);
+
+    // 若已填入 reCAPTCHA Site Key，啟用 Firebase App Check 防機器人保護
+    if (isAppCheckConfigured()) {
+      try {
+        const appCheckMod = await import(`${FIREBASE_CDN_BASE}/firebase-app-check.js`);
+        const siteKey = RECAPTCHA_SITE_KEY.trim();
+        const provider =
+          APP_CHECK_PROVIDER === "recaptcha_enterprise"
+            ? new appCheckMod.ReCaptchaEnterpriseProvider(siteKey)
+            : new appCheckMod.ReCaptchaV3Provider(siteKey);
+        appCheckMod.initializeAppCheck(app, {
+          provider,
+          isTokenAutoRefreshEnabled: true,
+        });
+      } catch (acErr) {
+        console.warn("[KeyPulse Hub] App Check 初始化略過：", acErr);
+      }
+    }
+
     const db = fsMod.getFirestore(app);
 
     const q = fsMod.query(
