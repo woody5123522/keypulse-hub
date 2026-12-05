@@ -18,8 +18,7 @@ export const firebaseConfig = {
   projectId: "webset-594b3",
   storageBucket: "webset-594b3.firebasestorage.app",
   messagingSenderId: "848756849788",
-  appId: "1:848756849788:web:96ce59cf37ba4c469f1df9",
-  measurementId: "G-GTMK8YB1HP"
+  appId: "1:848756849788:web:96ce59cf37ba4c469f1df9"
 };
 
 /**
