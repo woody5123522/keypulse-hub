@@ -191,8 +191,11 @@ const FALLBACK_NEWS = [
 // ============================================================================
 // 2. 應用程式狀態（僅保留純前端檢索篩選狀態）
 // ============================================================================
+const FEED_FETCH_LIMIT = 50;
+
 const state = {
   items: [],
+  totalStoredCount: null,  // Firestore 資料庫實際收錄總筆數
   activeCategory: "all",   // "all" | "kit" | "keycap" | "switch"
   activeLayout: "all",     // 僅套件分類有效
   activeKeycapType: "all", // 僅鍵帽分類有效："all" | "GMK" | "DCS"
@@ -375,18 +378,25 @@ async function initFirestoreFeed() {
     }
 
     const db = fsMod.getFirestore(app);
+    const newsCol = fsMod.collection(db, "keyboard_news");
 
     const q = fsMod.query(
-      fsMod.collection(db, "keyboard_news"),
+      newsCol,
       fsMod.orderBy("published_at", "desc"),
-      fsMod.limit(150)
+      fsMod.limit(FEED_FETCH_LIMIT)
     );
 
-    const snapshot = await fsMod.getDocs(q);
+    const [snapshot, countSnap] = await Promise.all([
+      fsMod.getDocs(q),
+      fsMod.getCountFromServer(newsCol).catch(() => null),
+    ]);
     if (snapshot.empty) {
       activateFallbackMode("empty_firestore");
       return;
     }
+
+    const serverTotal = countSnap?.data()?.count;
+    state.totalStoredCount = typeof serverTotal === "number" ? serverTotal : null;
 
     state.items = snapshot.docs.map((docSnap) => {
       const d = docSnap.data() || {};
@@ -418,6 +428,7 @@ async function initFirestoreFeed() {
 }
 
 function activateFallbackMode(reason) {
+  state.totalStoredCount = null;
   state.items = FALLBACK_NEWS.map((item) => ({ ...item }));
   sortItemsDesc();
 
@@ -500,8 +511,12 @@ function updateCountsAndTrays() {
   const kitCount = base.filter((i) => i.category === "kit").length;
   const keycapCount = base.filter((i) => i.category === "keycap").length;
   const switchCount = base.filter((i) => i.category === "switch").length;
+  const totalDisplay =
+    typeof state.totalStoredCount === "number" && state.totalStoredCount >= base.length
+      ? state.totalStoredCount
+      : base.length;
 
-  dom.statTotal.textContent = `${base.length} 筆`;
+  dom.statTotal.textContent = `${totalDisplay} 筆`;
   dom.countAll.textContent = String(base.length);
   dom.countKit.textContent = String(kitCount);
   dom.countKeycap.textContent = String(keycapCount);
@@ -642,7 +657,10 @@ function renderAll() {
     state.searchQuery.trim() !== "";
 
   dom.btnResetFilters.classList.toggle("hidden", !hasFilters);
-  dom.resultsCount.textContent = `顯示 ${filtered.length} 筆情報`;
+  dom.resultsCount.textContent =
+    !hasFilters && typeof state.totalStoredCount === "number" && state.totalStoredCount > filtered.length
+      ? `顯示最新 ${filtered.length} 筆情報`
+      : `顯示 ${filtered.length} 筆情報`;
 
   if (filtered.length === 0) {
     dom.newsGrid.innerHTML = "";
