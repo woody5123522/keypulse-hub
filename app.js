@@ -192,16 +192,26 @@ const FALLBACK_NEWS = [
 // 2. 應用程式狀態（僅保留純前端檢索篩選狀態）
 // ============================================================================
 const FEED_FETCH_LIMIT = 50;
+const LOAD_MORE_SCAN_BATCH = 50;
+const LOAD_MORE_TARGET_ALL = 25;
+const LOAD_MORE_TARGET_SCOPED = 12;
+const MAX_SCAN_BATCHES_PER_CLICK = 6;
 
 const state = {
   items: [],
-  totalStoredCount: null,  // Firestore 資料庫實際收錄總筆數
-  activeCategory: "all",   // "all" | "kit" | "keycap" | "switch"
-  activeLayout: "all",     // 僅套件分類有效
-  activeKeycapType: "all", // 僅鍵帽分類有效："all" | "GMK" | "DCS"
-  activeSource: "all",     // "all" | "Geekhack" | "zFrontier"
+  totalStoredCount: null,        // Firestore 資料庫實際收錄總筆數
+  initialLastDocSnap: null,      // 初始前 50 筆的最後一筆游標
+  dbHasMoreAfterInitial: false,  // 初始前 50 筆之後資料庫是否仍有更早資料
+  scopeCursors: new Map(),       // 每個分類／細分條件獨立記錄游標 { lastDocSnap, exhausted }
+  isLoadingMore: false,
+  activeCategory: "all",         // "all" | "kit" | "keycap" | "switch"
+  activeLayout: "all",           // 僅套件分類有效
+  activeKeycapType: "all",       // 僅鍵帽分類有效："all" | "GMK" | "DCS"
+  activeSource: "all",           // "all" | "Geekhack" | "zFrontier"
   searchQuery: "",
 };
+
+let fbCtx = null; // { db, fsMod }
 
 // ============================================================================
 // 3. DOM 參照
@@ -235,6 +245,11 @@ const dom = {
   emptyTitle: document.getElementById("empty-title"),
   emptyDesc: document.getElementById("empty-desc"),
   btnEmptyReset: document.getElementById("btn-empty-reset"),
+
+  loadMoreWrap: document.getElementById("load-more-wrap"),
+  btnLoadMore: document.getElementById("btn-load-more"),
+  loadMoreLabel: document.getElementById("load-more-label"),
+  loadMoreHint: document.getElementById("load-more-hint"),
 };
 
 // ============================================================================
@@ -378,6 +393,7 @@ async function initFirestoreFeed() {
     }
 
     const db = fsMod.getFirestore(app);
+    fbCtx = { db, fsMod };
     const newsCol = fsMod.collection(db, "keyboard_news");
 
     const q = fsMod.query(
@@ -397,25 +413,13 @@ async function initFirestoreFeed() {
 
     const serverTotal = countSnap?.data()?.count;
     state.totalStoredCount = typeof serverTotal === "number" ? serverTotal : null;
+    state.initialLastDocSnap = snapshot.docs[snapshot.docs.length - 1] || null;
+    state.dbHasMoreAfterInitial =
+      snapshot.docs.length >= FEED_FETCH_LIMIT &&
+      (state.totalStoredCount === null || state.totalStoredCount > snapshot.docs.length);
+    state.scopeCursors.clear();
 
-    state.items = snapshot.docs.map((docSnap) => {
-      const d = docSnap.data() || {};
-      return {
-        id: docSnap.id,
-        title: String(d.title || "未命名情報"),
-        category: ["kit", "keycap", "switch"].includes(d.category) ? d.category : "kit",
-        layout: d.layout ? String(d.layout) : null,
-        keycap_type: d.keycap_type ? String(d.keycap_type) : null,
-        keycap_subtag: d.keycap_subtag ? String(d.keycap_subtag) : null,
-        source: d.source === "zFrontier" ? "zFrontier" : "Geekhack",
-        url: sanitizeHttpUrl(d.url),
-        thumbnail: sanitizeThumbnailUrl(d.thumbnail),
-        summary: String(d.summary || ""),
-        published_at: toDateObject(d.published_at),
-        fetched_at: toDateObject(d.fetched_at),
-        hidden: Boolean(d.hidden),
-      };
-    });
+    state.items = snapshot.docs.map(mapDocToItem);
 
     sortItemsDesc();
     dom.demoBanner.classList.add("hidden");
@@ -427,8 +431,185 @@ async function initFirestoreFeed() {
   }
 }
 
+function mapDocToItem(docSnap) {
+  const d = docSnap.data() || {};
+  return {
+    id: docSnap.id,
+    title: String(d.title || "未命名情報"),
+    category: ["kit", "keycap", "switch"].includes(d.category) ? d.category : "kit",
+    layout: d.layout ? String(d.layout) : null,
+    keycap_type: d.keycap_type ? String(d.keycap_type) : null,
+    keycap_subtag: d.keycap_subtag ? String(d.keycap_subtag) : null,
+    source: d.source === "zFrontier" ? "zFrontier" : "Geekhack",
+    url: sanitizeHttpUrl(d.url),
+    thumbnail: sanitizeThumbnailUrl(d.thumbnail),
+    summary: String(d.summary || ""),
+    published_at: toDateObject(d.published_at),
+    fetched_at: toDateObject(d.fetched_at),
+    hidden: Boolean(d.hidden),
+  };
+}
+
+function getActiveFilterSnapshot() {
+  return {
+    category: state.activeCategory,
+    layout: state.activeCategory === "kit" ? state.activeLayout : "all",
+    keycapType: state.activeCategory === "keycap" ? state.activeKeycapType : "all",
+    source: state.activeSource,
+    query: state.searchQuery.trim().toLowerCase(),
+  };
+}
+
+function getScopeKey(filters) {
+  return [filters.category, filters.layout, filters.keycapType, filters.source, filters.query].join("|");
+}
+
+function getScopeLabel(filters) {
+  const parts = [];
+  if (filters.source !== "all") parts.push(filters.source);
+  if (filters.category === "kit") {
+    parts.push(filters.layout !== "all" ? `套件 · ${filters.layout}` : "套件");
+  } else if (filters.category === "keycap") {
+    parts.push(filters.keycapType !== "all" ? `鍵帽 · ${filters.keycapType}` : "鍵帽");
+  } else if (filters.category === "switch") {
+    parts.push("軸體");
+  }
+  if (filters.query) parts.push(`搜尋「${filters.query}」`);
+  return parts.join(" · ");
+}
+
+function getScopeCursorState(scopeKey) {
+  if (!state.scopeCursors.has(scopeKey)) {
+    return {
+      lastDocSnap: state.initialLastDocSnap,
+      exhausted: !state.dbHasMoreAfterInitial || !state.initialLastDocSnap,
+    };
+  }
+  return state.scopeCursors.get(scopeKey);
+}
+
+function itemMatchesFilters(item, filters) {
+  if (filters.category !== "all" && item.category !== filters.category) {
+    return false;
+  }
+  if (filters.category === "kit" && !matchesLayoutFilter(item.layout, filters.layout)) {
+    return false;
+  }
+  if (filters.category === "keycap" && filters.keycapType !== "all") {
+    if (String(item.keycap_type || "").toUpperCase() !== filters.keycapType) {
+      return false;
+    }
+  }
+  if (filters.source !== "all" && item.source !== filters.source) {
+    return false;
+  }
+  if (filters.query) {
+    const haystack = [
+      item.title,
+      item.summary,
+      item.layout,
+      item.keycap_type,
+      item.keycap_subtag,
+      item.source,
+      categoryDisplayName(item.category),
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    if (!haystack.includes(filters.query)) return false;
+  }
+  return true;
+}
+
+/**
+ * 僅針對目前所選類別／配列／來源載入更早的同類別情報（不混入其他無關分類，亦無需複合索引）
+ */
+async function loadMoreForActiveScope() {
+  if (!fbCtx || state.isLoadingMore) return;
+
+  const filters = getActiveFilterSnapshot();
+  const scopeKey = getScopeKey(filters);
+  const cursorState = getScopeCursorState(scopeKey);
+  if (cursorState.exhausted || !cursorState.lastDocSnap) return;
+
+  const isUnfilteredAll =
+    filters.category === "all" && filters.source === "all" && !filters.query;
+  const targetMatches = isUnfilteredAll ? LOAD_MORE_TARGET_ALL : LOAD_MORE_TARGET_SCOPED;
+
+  state.isLoadingMore = true;
+  updateLoadMoreUI();
+
+  try {
+    const { db, fsMod } = fbCtx;
+    const newsCol = fsMod.collection(db, "keyboard_news");
+    const existingIds = new Set(state.items.map((i) => i.id));
+    const newlyMatched = [];
+
+    let cursor = cursorState.lastDocSnap;
+    let exhausted = false;
+    let batches = 0;
+
+    while (newlyMatched.length < targetMatches && !exhausted && batches < MAX_SCAN_BATCHES_PER_CLICK) {
+      batches += 1;
+      const q = fsMod.query(
+        newsCol,
+        fsMod.orderBy("published_at", "desc"),
+        fsMod.startAfter(cursor),
+        fsMod.limit(LOAD_MORE_SCAN_BATCH)
+      );
+      const snap = await fsMod.getDocs(q);
+
+      if (snap.empty) {
+        exhausted = true;
+        break;
+      }
+
+      cursor = snap.docs[snap.docs.length - 1];
+      if (snap.docs.length < LOAD_MORE_SCAN_BATCH) {
+        exhausted = true;
+      }
+
+      for (const docSnap of snap.docs) {
+        const item = mapDocToItem(docSnap);
+        if (item.hidden || existingIds.has(item.id)) continue;
+        if (itemMatchesFilters(item, filters)) {
+          existingIds.add(item.id);
+          newlyMatched.push(item);
+        }
+      }
+    }
+
+    state.scopeCursors.set(scopeKey, {
+      lastDocSnap: cursor,
+      exhausted,
+      lastNotice:
+        newlyMatched.length === 0 && !exhausted
+          ? "剛掃描的更早紀錄中暫無符合項目，可再點一次繼續往更早查找。"
+          : "",
+    });
+
+    if (newlyMatched.length > 0) {
+      state.items.push(...newlyMatched);
+      sortItemsDesc();
+    }
+  } catch (err) {
+    console.warn("[KeyPulse Hub] 載入更多情報失敗：", err);
+    state.scopeCursors.set(scopeKey, {
+      ...cursorState,
+      lastNotice: "載入更多情報時發生錯誤，請稍後再試。",
+    });
+  } finally {
+    state.isLoadingMore = false;
+    renderAll();
+  }
+}
+
 function activateFallbackMode(reason) {
+  fbCtx = null;
   state.totalStoredCount = null;
+  state.initialLastDocSnap = null;
+  state.dbHasMoreAfterInitial = false;
+  state.scopeCursors.clear();
   state.items = FALLBACK_NEWS.map((item) => ({ ...item }));
   sortItemsDesc();
 
@@ -463,46 +644,10 @@ function getVisibleBaseItems() {
 
 function getFilteredItems() {
   const base = getVisibleBaseItems();
-  const q = state.searchQuery.trim().toLowerCase();
+  const filters = getActiveFilterSnapshot();
 
   return base
-    .filter((item) => {
-      if (state.activeCategory !== "all" && item.category !== state.activeCategory) {
-        return false;
-      }
-
-      if (state.activeCategory === "kit" && !matchesLayoutFilter(item.layout, state.activeLayout)) {
-        return false;
-      }
-
-      if (state.activeCategory === "keycap" && state.activeKeycapType !== "all") {
-        if (String(item.keycap_type || "").toUpperCase() !== state.activeKeycapType) {
-          return false;
-        }
-      }
-
-      if (state.activeSource !== "all" && item.source !== state.activeSource) {
-        return false;
-      }
-
-      if (q) {
-        const haystack = [
-          item.title,
-          item.summary,
-          item.layout,
-          item.keycap_type,
-          item.keycap_subtag,
-          item.source,
-          categoryDisplayName(item.category),
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-
-      return true;
-    })
+    .filter((item) => itemMatchesFilters(item, filters))
     .sort((a, b) => toDateObject(b.published_at).getTime() - toDateObject(a.published_at).getTime());
 }
 
@@ -645,6 +790,49 @@ function renderSkeletons(count = 6) {
     .join("");
 }
 
+function updateLoadMoreUI() {
+  if (!fbCtx || !state.initialLastDocSnap) {
+    dom.loadMoreWrap.classList.add("hidden");
+    return;
+  }
+
+  const filters = getActiveFilterSnapshot();
+  const scopeKey = getScopeKey(filters);
+  const scopeLabel = getScopeLabel(filters);
+  const cursorState = getScopeCursorState(scopeKey);
+
+  dom.loadMoreWrap.classList.remove("hidden");
+
+  if (cursorState.exhausted) {
+    dom.btnLoadMore.classList.add("hidden");
+    dom.loadMoreHint.textContent = scopeLabel
+      ? `已顯示資料庫中所有符合「${scopeLabel}」的情報`
+      : "已顯示資料庫中所有收錄的情報";
+    dom.loadMoreHint.classList.remove("hidden");
+    return;
+  }
+
+  dom.btnLoadMore.classList.remove("hidden");
+  dom.btnLoadMore.disabled = state.isLoadingMore;
+
+  if (state.isLoadingMore) {
+    dom.loadMoreLabel.textContent = scopeLabel
+      ? `正在載入更多「${scopeLabel}」情報…`
+      : "正在載入更多情報…";
+    dom.loadMoreHint.classList.add("hidden");
+  } else {
+    dom.loadMoreLabel.textContent = scopeLabel
+      ? `載入更多「${scopeLabel}」情報`
+      : "載入更多情報";
+    if (cursorState.lastNotice) {
+      dom.loadMoreHint.textContent = cursorState.lastNotice;
+      dom.loadMoreHint.classList.remove("hidden");
+    } else {
+      dom.loadMoreHint.classList.add("hidden");
+    }
+  }
+}
+
 function renderAll() {
   updateCountsAndTrays();
   const filtered = getFilteredItems();
@@ -665,13 +853,17 @@ function renderAll() {
   if (filtered.length === 0) {
     dom.newsGrid.innerHTML = "";
     dom.emptyState.classList.remove("hidden");
-    dom.emptyTitle.textContent = "找不到符合條件的情報";
-    dom.emptyDesc.textContent = "請嘗試切換分類、套件配列或清除搜尋關鍵字。";
+    dom.emptyTitle.textContent = "目前載入的最新情報中找不到符合項目";
+    dom.emptyDesc.textContent = fbCtx && !getScopeCursorState(getScopeKey(getActiveFilterSnapshot())).exhausted
+      ? "可點擊下方「載入更多」往更早的資料庫紀錄中搜尋，或切換其他篩選條件。"
+      : "請嘗試切換分類、套件配列或清除搜尋關鍵字。";
+    updateLoadMoreUI();
     return;
   }
 
   dom.emptyState.classList.add("hidden");
   dom.newsGrid.innerHTML = filtered.map(buildCardHtml).join("");
+  updateLoadMoreUI();
 
   // 圖片載入失敗時重試一次，確認無效才切換為佔位圖
   dom.newsGrid.querySelectorAll("img.card-thumb").forEach((img) => {
@@ -803,9 +995,10 @@ function bindEvents() {
     }
   });
 
-  // 重設篩選
+  // 重設篩選與分區載入更多
   dom.btnResetFilters.addEventListener("click", resetAllFilters);
   dom.btnEmptyReset.addEventListener("click", resetAllFilters);
+  dom.btnLoadMore.addEventListener("click", loadMoreForActiveScope);
 }
 
 // ============================================================================
