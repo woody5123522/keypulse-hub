@@ -851,8 +851,9 @@ function updateForumSearchUI(matchCount) {
   }
 
   const displayQuery = rawQuery.length > 24 ? `${rawQuery.slice(0, 24)}…` : rawQuery;
+  const zfSafeKeyword = encodeURIComponent(rawQuery.replace(/\//g, " "));
   const geekhackUrl = `https://www.google.com/search?q=${encodeURIComponent(`site:geekhack.org ${rawQuery}`)}`;
-  const zfrontierUrl = `https://www.google.com/search?q=${encodeURIComponent(`site:zfrontier.com/app/flow ${rawQuery}`)}`;
+  const zfrontierUrl = `https://www.zfrontier.com/app/search/${zfSafeKeyword}`;
   const bothUrl = `https://www.google.com/search?q=${encodeURIComponent(`(site:geekhack.org OR site:zfrontier.com/app/flow) ${rawQuery}`)}`;
 
   dom.forumSearchBox.classList.remove("hidden");
@@ -865,9 +866,9 @@ function updateForumSearchUI(matchCount) {
   dom.linkSearchZfrontier.href = zfrontierUrl;
   dom.linkSearchBoth.href = bothUrl;
 
-  dom.labelSearchGeekhack.textContent = `去 Geekhack 搜尋「${displayQuery}」`;
-  dom.labelSearchZfrontier.textContent = `去 zFrontier 搜尋「${displayQuery}」`;
-  dom.labelSearchBoth.textContent = `兩大論壇一起搜「${displayQuery}」`;
+  dom.labelSearchGeekhack.textContent = `Geekhack 搜尋「${displayQuery}」（Google）`;
+  dom.labelSearchZfrontier.textContent = `在 zFrontier 站內搜尋「${displayQuery}」`;
+  dom.labelSearchBoth.textContent = `Google 同時搜兩站「${displayQuery}」`;
 }
 
 function renderAll() {
