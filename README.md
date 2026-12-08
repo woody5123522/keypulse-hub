@@ -1,4 +1,4 @@
-# KeyPulse Hub — 客製化機械鍵盤新品情報統整網站
+# 鍵盤資訊統整網站 — 客製化機械鍵盤新品情報統整
 
 **GitHub Pages 純靜態唯讀前端 + Cloud Firestore（唯讀公開檢索）+ GitHub Actions 定時自動爬蟲** 的極簡無伺服器（Serverless）鍵盤新品情報檢索站。
 

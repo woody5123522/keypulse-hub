@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * KeyPulse Hub — 前端核心邏輯 (app.js) — 純淨唯讀檢索強化版
+ * 鍵盤資訊統整網站 — 前端核心邏輯 (app.js) — 純淨唯讀檢索強化版
  * ============================================================================
  * - 採用原生 ES Module + Firebase Web SDK v10.12.2 CDN（僅載入 Firestore 唯讀模組）
  * - 遵循 OWASP Top 10 安全規範：
@@ -388,7 +388,7 @@ async function initFirestoreFeed() {
           isTokenAutoRefreshEnabled: true,
         });
       } catch (acErr) {
-        console.warn("[KeyPulse Hub] App Check 初始化略過：", acErr);
+        console.warn("[鍵盤資訊統整網站] App Check 初始化略過：", acErr);
       }
     }
 
@@ -426,7 +426,7 @@ async function initFirestoreFeed() {
     dom.statMode.textContent = "即時同步";
     renderAll();
   } catch (err) {
-    console.warn("[KeyPulse Hub] Firestore 唯讀連線失敗，切換至離線範例模式：", err);
+    console.warn("[鍵盤資訊統整網站] Firestore 唯讀連線失敗，切換至離線範例模式：", err);
     activateFallbackMode("connection_error");
   }
 }
@@ -593,7 +593,7 @@ async function loadMoreForActiveScope() {
       sortItemsDesc();
     }
   } catch (err) {
-    console.warn("[KeyPulse Hub] 載入更多情報失敗：", err);
+    console.warn("[鍵盤資訊統整網站] 載入更多情報失敗：", err);
     state.scopeCursors.set(scopeKey, {
       ...cursorState,
       lastNotice: "載入更多情報時發生錯誤，請稍後再試。",
