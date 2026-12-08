@@ -1621,4 +1621,89 @@ div[id^="fire_app_check_"] {
   text-align: center;
 }
 
+/* ============================================================================
+ * 站外論壇一鍵帶字檢索區塊（搜尋不到或想查更早原帖時提供）
+ * ============================================================================ */
+.forum-search-box {
+  margin-top: 28px;
+  padding: 20px 24px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
 
+.forum-search-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.forum-search-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--accent-brass);
+  background: var(--accent-brass-dim);
+  border: 1px solid var(--accent-brass-line);
+}
+
+.forum-search-desc {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.forum-search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.forum-search-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  padding: 8px 16px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
+}
+
+.forum-search-link:hover {
+  transform: translateY(-1px);
+}
+
+.forum-search-link.link-geekhack:hover {
+  border-color: var(--accent-brass);
+  background: var(--accent-brass-dim);
+  color: var(--accent-brass-hover);
+}
+
+.forum-search-link.link-zfrontier:hover {
+  border-color: rgba(107, 168, 161, 0.7);
+  background: rgba(107, 168, 161, 0.14);
+  color: #8fd0c8;
+}
+
+.forum-search-link.link-both {
+  border-color: var(--accent-brass-line);
+  color: var(--text-primary);
+}
+
+.forum-search-link.link-both:hover {
+  border-color: var(--accent-brass);
+  background: var(--accent-brass-dim);
+  color: var(--accent-brass-hover);
+}

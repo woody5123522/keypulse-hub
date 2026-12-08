@@ -219,6 +219,48 @@
           </button>
           <p class="load-more-hint hidden" id="load-more-hint"></p>
         </div>
+
+        <!-- 站外論壇一鍵帶字檢索（僅於輸入搜尋關鍵字時顯示，零後端負擔） -->
+        <div class="forum-search-box hidden" id="forum-search-box" aria-live="polite">
+          <div class="forum-search-copy">
+            <span class="forum-search-badge">論壇延伸檢索</span>
+            <p class="forum-search-desc" id="forum-search-desc">
+              站內找不到，或想直接查詢論壇更早的討論串？一鍵帶入關鍵字前往搜尋：
+            </p>
+          </div>
+          <div class="forum-search-actions">
+            <a
+              class="btn btn-outline btn-sm forum-search-link link-geekhack"
+              id="link-search-geekhack"
+              href="https://www.google.com/search"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span id="label-search-geekhack">前往 Geekhack 搜尋</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="btn btn-outline btn-sm forum-search-link link-zfrontier"
+              id="link-search-zfrontier"
+              href="https://www.google.com/search"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span id="label-search-zfrontier">前往 zFrontier 搜尋</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="btn btn-outline btn-sm forum-search-link link-both"
+              id="link-search-both"
+              href="https://www.google.com/search"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span id="label-search-both">兩大論壇同步搜尋</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
       </div>
     </section>
   </main>

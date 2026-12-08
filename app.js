@@ -250,6 +250,15 @@ const dom = {
   btnLoadMore: document.getElementById("btn-load-more"),
   loadMoreLabel: document.getElementById("load-more-label"),
   loadMoreHint: document.getElementById("load-more-hint"),
+
+  forumSearchBox: document.getElementById("forum-search-box"),
+  forumSearchDesc: document.getElementById("forum-search-desc"),
+  linkSearchGeekhack: document.getElementById("link-search-geekhack"),
+  linkSearchZfrontier: document.getElementById("link-search-zfrontier"),
+  linkSearchBoth: document.getElementById("link-search-both"),
+  labelSearchGeekhack: document.getElementById("label-search-geekhack"),
+  labelSearchZfrontier: document.getElementById("label-search-zfrontier"),
+  labelSearchBoth: document.getElementById("label-search-both"),
 };
 
 // ============================================================================
@@ -833,6 +842,34 @@ function updateLoadMoreUI() {
   }
 }
 
+function updateForumSearchUI(matchCount) {
+  if (!dom.forumSearchBox) return;
+  const rawQuery = state.searchQuery.trim();
+  if (!rawQuery) {
+    dom.forumSearchBox.classList.add("hidden");
+    return;
+  }
+
+  const displayQuery = rawQuery.length > 24 ? `${rawQuery.slice(0, 24)}…` : rawQuery;
+  const geekhackUrl = `https://www.google.com/search?q=${encodeURIComponent(`site:geekhack.org ${rawQuery}`)}`;
+  const zfrontierUrl = `https://www.google.com/search?q=${encodeURIComponent(`site:zfrontier.com/app/flow ${rawQuery}`)}`;
+  const bothUrl = `https://www.google.com/search?q=${encodeURIComponent(`(site:geekhack.org OR site:zfrontier.com/app/flow) ${rawQuery}`)}`;
+
+  dom.forumSearchBox.classList.remove("hidden");
+  dom.forumSearchDesc.textContent =
+    matchCount === 0
+      ? `站內目前沒有「${displayQuery}」的紀錄，可直接帶入關鍵字前往原論壇檢索：`
+      : `想找更多或更早關於「${displayQuery}」的討論串？可直接前往原論壇檢索：`;
+
+  dom.linkSearchGeekhack.href = geekhackUrl;
+  dom.linkSearchZfrontier.href = zfrontierUrl;
+  dom.linkSearchBoth.href = bothUrl;
+
+  dom.labelSearchGeekhack.textContent = `去 Geekhack 搜尋「${displayQuery}」`;
+  dom.labelSearchZfrontier.textContent = `去 zFrontier 搜尋「${displayQuery}」`;
+  dom.labelSearchBoth.textContent = `兩大論壇一起搜「${displayQuery}」`;
+}
+
 function renderAll() {
   updateCountsAndTrays();
   const filtered = getFilteredItems();
@@ -855,15 +892,17 @@ function renderAll() {
     dom.emptyState.classList.remove("hidden");
     dom.emptyTitle.textContent = "目前載入的最新情報中找不到符合項目";
     dom.emptyDesc.textContent = fbCtx && !getScopeCursorState(getScopeKey(getActiveFilterSnapshot())).exhausted
-      ? "可點擊下方「載入更多」往更早的資料庫紀錄中搜尋，或切換其他篩選條件。"
-      : "請嘗試切換分類、套件配列或清除搜尋關鍵字。";
+      ? "可點擊下方「載入更多」往更早的資料庫紀錄中搜尋，或直接前往原論壇檢索。"
+      : "請嘗試切換分類、清除篩選，或使用下方按鈕直接前往原論壇搜尋。";
     updateLoadMoreUI();
+    updateForumSearchUI(0);
     return;
   }
 
   dom.emptyState.classList.add("hidden");
   dom.newsGrid.innerHTML = filtered.map(buildCardHtml).join("");
   updateLoadMoreUI();
+  updateForumSearchUI(filtered.length);
 
   // 圖片載入失敗時重試一次，確認無效才切換為佔位圖
   dom.newsGrid.querySelectorAll("img.card-thumb").forEach((img) => {
