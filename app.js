@@ -433,7 +433,7 @@ async function initFirestoreFeed() {
 
     sortItemsDesc();
     dom.demoBanner.classList.add("hidden");
-    dom.statMode.textContent = "即時同步";
+    if (dom.statMode) dom.statMode.textContent = "即時同步";
     renderAll();
   } catch (err) {
     console.warn("[鍵盤資訊統整網站] Firestore 唯讀連線失敗，切換至離線範例模式：", err);
@@ -626,15 +626,15 @@ function activateFallbackMode(reason) {
   if (reason === "empty_firestore") {
     dom.demoBannerText.textContent =
       "已成功連線至資料庫，但目前尚無收錄情報，暫時顯示 10 筆範例卡片供預覽檢索介面。";
-    dom.statMode.textContent = "等待同步";
+    if (dom.statMode) dom.statMode.textContent = "等待同步";
   } else if (reason === "connection_error") {
     dom.demoBannerText.textContent =
       "資料庫暫時無法連線，已自動切換為離線範例資料模式（10 筆擬真情報）供您瀏覽。";
-    dom.statMode.textContent = "離線範例";
+    if (dom.statMode) dom.statMode.textContent = "離線範例";
   } else {
     dom.demoBannerText.textContent =
       "目前尚未設定即時資料庫，系統已載入 10 筆範例情報卡片供預覽檢索介面。";
-    dom.statMode.textContent = "範例模式";
+    if (dom.statMode) dom.statMode.textContent = "範例模式";
   }
 
   dom.demoBanner.classList.remove("hidden");
@@ -663,19 +663,16 @@ function getFilteredItems() {
 
 function updateCountsAndTrays() {
   const base = getVisibleBaseItems();
-  const kitCount = base.filter((i) => i.category === "kit").length;
-  const keycapCount = base.filter((i) => i.category === "keycap").length;
-  const switchCount = base.filter((i) => i.category === "switch").length;
   const totalDisplay =
     typeof state.totalStoredCount === "number" && state.totalStoredCount >= base.length
       ? state.totalStoredCount
       : base.length;
 
-  dom.statTotal.textContent = `${totalDisplay} 筆`;
-  dom.countAll.textContent = String(base.length);
-  dom.countKit.textContent = String(kitCount);
-  dom.countKeycap.textContent = String(keycapCount);
-  dom.countSwitch.textContent = String(switchCount);
+  if (dom.statTotal) dom.statTotal.textContent = `${totalDisplay} 筆`;
+  if (dom.countAll) dom.countAll.textContent = String(base.length);
+  if (dom.countKit) dom.countKit.textContent = String(base.filter((i) => i.category === "kit").length);
+  if (dom.countKeycap) dom.countKeycap.textContent = String(base.filter((i) => i.category === "keycap").length);
+  if (dom.countSwitch) dom.countSwitch.textContent = String(base.filter((i) => i.category === "switch").length);
 
   const showKitTray = state.activeCategory === "kit";
   dom.kitLayoutTray.classList.toggle("open", showKitTray);

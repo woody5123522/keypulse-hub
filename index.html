@@ -28,11 +28,6 @@
             <span class="stat-label">收錄情報</span>
             <span class="stat-value mono" id="stat-total">--</span>
           </div>
-          <div class="stat-divider" aria-hidden="true"></div>
-          <div class="stat-cell">
-            <span class="stat-label">資料狀態</span>
-            <span class="stat-value mono" id="stat-mode">連線中</span>
-          </div>
         </div>
 
         <div class="header-actions footer-links mono">
@@ -87,19 +82,15 @@
           <nav class="category-tabs" role="tablist" aria-label="產品主分類">
             <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-category="all" id="tab-all">
               <span>全部新品</span>
-              <span class="tab-count mono" id="count-all">0</span>
             </button>
             <button type="button" class="tab-btn" role="tab" aria-selected="false" data-category="kit" id="tab-kit">
               <span>套件 (Kits)</span>
-              <span class="tab-count mono" id="count-kit">0</span>
             </button>
             <button type="button" class="tab-btn" role="tab" aria-selected="false" data-category="keycap" id="tab-keycap">
               <span>鍵帽 (GMK / DCS)</span>
-              <span class="tab-count mono" id="count-keycap">0</span>
             </button>
             <button type="button" class="tab-btn" role="tab" aria-selected="false" data-category="switch" id="tab-switch">
               <span>軸體 (Switches)</span>
-              <span class="tab-count mono" id="count-switch">0</span>
             </button>
           </nav>
 
@@ -264,6 +255,8 @@
         <span>純唯讀公開情報檢索站 · 本站不蒐集個人資料、不使用追蹤 Cookie 或第三方字型／分析服務</span>
       </div>
       <div class="footer-links mono">
+        <a href="https://github.com/woody5123522/keypulse-hub" target="_blank" rel="noopener noreferrer">GitHub 專案</a>
+        <span>/</span>
         <a href="https://geekhack.org/index.php?board=132.0" target="_blank" rel="noopener noreferrer">Geekhack IC</a>
         <span>/</span>
         <a href="https://geekhack.org/index.php?board=70.0" target="_blank" rel="noopener noreferrer">Geekhack GB</a>
@@ -288,6 +281,6 @@
   </button>
 
   <!-- 原生 ES Module 入口（無需 Webpack / Vite 打包） -->
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=20261209-clean"></script>
 </body>
 </html>
