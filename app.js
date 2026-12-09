@@ -259,6 +259,7 @@ const dom = {
   labelSearchGeekhack: document.getElementById("label-search-geekhack"),
   labelSearchZfrontier: document.getElementById("label-search-zfrontier"),
   labelSearchBoth: document.getElementById("label-search-both"),
+  btnBackToTop: document.getElementById("btn-back-to-top"),
 };
 
 // ============================================================================
@@ -1039,6 +1040,18 @@ function bindEvents() {
   dom.btnResetFilters.addEventListener("click", resetAllFilters);
   dom.btnEmptyReset.addEventListener("click", resetAllFilters);
   dom.btnLoadMore.addEventListener("click", loadMoreForActiveScope);
+
+  // 畫面側邊：回到最上方浮動按鈕（捲動超過 260px 時平滑顯示）
+  if (dom.btnBackToTop) {
+    const syncBackToTop = () => {
+      dom.btnBackToTop.classList.toggle("visible", window.scrollY > 260);
+    };
+    window.addEventListener("scroll", syncBackToTop, { passive: true });
+    syncBackToTop();
+    dom.btnBackToTop.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
 }
 
 // ============================================================================

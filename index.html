@@ -18,47 +18,12 @@
 </head>
 <body>
   <!-- ====================================================================== -->
-  <!-- 頂部導覽列（純淨唯讀檢索介面）                                         -->
+  <!-- 頂部導覽列（純淨唯讀檢索介面：網站名稱置於最右上角）                   -->
   <!-- ====================================================================== -->
   <header class="site-header" id="site-header">
-    <div class="container header-inner">
-      <a href="#top" class="brand" id="brand-home" aria-label="鍵盤資訊統整網站 首頁">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-            <rect x="2.5" y="3.5" width="19" height="17" rx="3.5" stroke="currentColor" stroke-width="1.6" />
-            <rect x="5.5" y="6" width="13" height="10.5" rx="2" stroke="#D49B54" stroke-width="1.5" />
-            <path d="M9.5 11.25H14.5" stroke="#D49B54" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
-        </span>
-        <span class="brand-text">
-          <span class="brand-name">鍵盤資訊統整網站</span>
-          <span class="brand-sub">GEEKHACK · ZFRONTIER</span>
-        </span>
-      </a>
-
-      <div class="header-actions footer-links mono">
-        <a href="https://geekhack.org/index.php?board=132.0" target="_blank" rel="noopener noreferrer">Geekhack IC</a>
-        <span>/</span>
-        <a href="https://geekhack.org/index.php?board=70.0" target="_blank" rel="noopener noreferrer">Geekhack GB</a>
-        <span>/</span>
-        <a href="https://www.zfrontier.com/app/circle/1#2007" target="_blank" rel="noopener noreferrer">zFrontier</a>
-      </div>
-    </div>
-  </header>
-
-  <main id="top">
-    <!-- ==================================================================== -->
-    <!-- 精煉標題區塊                                                         -->
-    <!-- ==================================================================== -->
-    <section class="hero-band">
-      <div class="container hero-inner">
-        <div class="hero-copy">
-          <h1 class="hero-title">客製化鍵盤新品情報統整</h1>
-          <p class="hero-subtitle">
-            聚焦 <strong>Geekhack</strong> 與 <strong>zFrontier 裝備前線</strong> 最新 IC / GB 動態——涵蓋套件配列、GMK・DCS 鍵帽與新世代軸體，嚴格依原始發帖時間由新到舊排列。
-          </p>
-        </div>
-        <div class="hero-stats" aria-label="資料統計">
+    <div class="header-inner">
+      <div class="header-left">
+        <div class="hero-stats header-stats" aria-label="資料統計">
           <div class="stat-cell">
             <span class="stat-label">收錄情報</span>
             <span class="stat-value mono" id="stat-total">--</span>
@@ -69,8 +34,34 @@
             <span class="stat-value mono" id="stat-mode">連線中</span>
           </div>
         </div>
+
+        <div class="header-actions footer-links mono">
+          <a href="https://geekhack.org/index.php?board=132.0" target="_blank" rel="noopener noreferrer">Geekhack IC</a>
+          <span>/</span>
+          <a href="https://geekhack.org/index.php?board=70.0" target="_blank" rel="noopener noreferrer">Geekhack GB</a>
+          <span>/</span>
+          <a href="https://www.zfrontier.com/app/circle/1#2007" target="_blank" rel="noopener noreferrer">zFrontier</a>
+        </div>
       </div>
-    </section>
+
+      <a href="#top" class="brand" id="brand-home" aria-label="鍵盤資訊統整網站 首頁">
+        <span class="brand-text brand-text-right">
+          <span class="brand-name">鍵盤資訊統整網站</span>
+          <span class="brand-sub">GEEKHACK · ZFRONTIER</span>
+        </span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="3.5" width="19" height="17" rx="3.5" stroke="currentColor" stroke-width="1.6" />
+            <rect x="5.5" y="6" width="13" height="10.5" rx="2" stroke="#D49B54" stroke-width="1.5" />
+            <path d="M9.5 11.25H14.5" stroke="#D49B54" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </span>
+      </a>
+    </div>
+  </header>
+
+  <main id="top">
+    <h1 class="sr-only">鍵盤資訊統整網站</h1>
 
     <!-- ==================================================================== -->
     <!-- Fallback 範例模式提示橫幅（僅在離線或尚無資料時顯示）                 -->
@@ -87,12 +78,12 @@
     </section>
 
     <!-- ==================================================================== -->
-    <!-- 主篩選列 + 動態二級配列篩選器                                         -->
+    <!-- 主篩選列（放大平分中間空間）+ 動態二級小分類 + 來源／搜尋列           -->
     <!-- ==================================================================== -->
     <section class="filter-bar-wrap" id="filter-bar">
       <div class="container">
         <div class="filter-primary-row">
-          <!-- 三大主分類 + 全部 -->
+          <!-- 三大主分類 + 全部（放大並四等分整個中間空間） -->
           <nav class="category-tabs" role="tablist" aria-label="產品主分類">
             <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-category="all" id="tab-all">
               <span>全部新品</span>
@@ -111,6 +102,33 @@
               <span class="tab-count mono" id="count-switch">0</span>
             </button>
           </nav>
+
+          <!-- 套件專屬二級配列篩選器（直接由「全部配列」起始，放大更好閱讀） -->
+          <div class="subfilter-tray" id="kit-layout-tray" aria-hidden="true">
+            <div class="subfilter-inner">
+              <div class="pill-group" role="group" aria-label="套件配列篩選">
+                <button type="button" class="pill-btn active" data-layout="all">全部配列</button>
+                <button type="button" class="pill-btn" data-layout="60%">60%</button>
+                <button type="button" class="pill-btn" data-layout="65%">65%</button>
+                <button type="button" class="pill-btn" data-layout="75%">75%</button>
+                <button type="button" class="pill-btn" data-layout="80% (TKL)">80% (TKL)</button>
+                <button type="button" class="pill-btn" data-layout="Alice / Ergo">Alice / Ergo</button>
+                <button type="button" class="pill-btn" data-layout="100% / 98%">100% / 98%</button>
+                <button type="button" class="pill-btn" data-layout="Pad / 其他">Pad / 其他</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 鍵帽體系二級篩選器（直接由「全部體系」起始，放大更好閱讀） -->
+          <div class="subfilter-tray" id="keycap-type-tray" aria-hidden="true">
+            <div class="subfilter-inner">
+              <div class="pill-group" role="group" aria-label="鍵帽體系篩選">
+                <button type="button" class="pill-btn active" data-keycap-type="all">全部體系</button>
+                <button type="button" class="pill-btn" data-keycap-type="GMK">GMK（Cyl / MTNU）</button>
+                <button type="button" class="pill-btn" data-keycap-type="DCS">DCS（Signature Plastics）</button>
+              </div>
+            </div>
+          </div>
 
           <!-- 來源篩選與即時搜尋 -->
           <div class="filter-controls">
@@ -143,35 +161,6 @@
               >
                 ×
               </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- 套件專屬二級配列篩選器（切換至「套件」分類時動態展開） -->
-        <div class="subfilter-tray" id="kit-layout-tray" aria-hidden="true">
-          <div class="subfilter-inner">
-            <span class="subfilter-label">配列篩選</span>
-            <div class="pill-group" role="group" aria-label="套件配列篩選">
-              <button type="button" class="pill-btn active" data-layout="all">全部配列</button>
-              <button type="button" class="pill-btn" data-layout="60%">60%</button>
-              <button type="button" class="pill-btn" data-layout="65%">65%</button>
-              <button type="button" class="pill-btn" data-layout="75%">75%</button>
-              <button type="button" class="pill-btn" data-layout="80% (TKL)">80% (TKL)</button>
-              <button type="button" class="pill-btn" data-layout="Alice / Ergo">Alice / Ergo</button>
-              <button type="button" class="pill-btn" data-layout="100% / 98%">100% / 98%</button>
-              <button type="button" class="pill-btn" data-layout="Pad / 其他">Pad / 其他</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- 鍵帽體系二級篩選器（切換至「鍵帽」分類時動態展開） -->
-        <div class="subfilter-tray" id="keycap-type-tray" aria-hidden="true">
-          <div class="subfilter-inner">
-            <span class="subfilter-label">鍵帽體系</span>
-            <div class="pill-group" role="group" aria-label="鍵帽體系篩選">
-              <button type="button" class="pill-btn active" data-keycap-type="all">全部體系</button>
-              <button type="button" class="pill-btn" data-keycap-type="GMK">GMK（Cyl / MTNU）</button>
-              <button type="button" class="pill-btn" data-keycap-type="DCS">DCS（Signature Plastics）</button>
             </div>
           </div>
         </div>
@@ -283,6 +272,20 @@
       </div>
     </div>
   </footer>
+
+  <!-- 畫面側邊：回到最上方浮動按鈕 -->
+  <button
+    type="button"
+    class="back-to-top"
+    id="btn-back-to-top"
+    aria-label="回到最上方"
+    title="回到最上方"
+  >
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+    <span class="mono">TOP</span>
+  </button>
 
   <!-- 原生 ES Module 入口（無需 Webpack / Vite 打包） -->
   <script type="module" src="./app.js"></script>
