@@ -933,6 +933,14 @@ function renderAll() {
 // ============================================================================
 // 7. 事件綁定（僅保留檢索與篩選互動）
 // ============================================================================
+function setGroupActive(buttons, predicate) {
+  buttons.forEach((btn) => {
+    const isAct = predicate(btn);
+    btn.classList.toggle("active", isAct);
+    btn.setAttribute("aria-pressed", String(isAct));
+  });
+}
+
 function resetAllFilters() {
   state.activeCategory = "all";
   state.activeLayout = "all";
@@ -948,35 +956,50 @@ function resetAllFilters() {
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", String(active));
   });
-  dom.sourceBtns.forEach((btn) => btn.classList.toggle("active", btn.dataset.source === "all"));
-  dom.layoutPills.forEach((btn) => btn.classList.toggle("active", btn.dataset.layout === "all"));
-  dom.keycapPills.forEach((btn) => btn.classList.toggle("active", btn.dataset.keycapType === "all"));
+  setGroupActive(dom.sourceBtns, (btn) => btn.dataset.source === "all");
+  setGroupActive(dom.layoutPills, (btn) => btn.dataset.layout === "all");
+  setGroupActive(dom.keycapPills, (btn) => btn.dataset.keycapType === "all");
 
   renderAll();
 }
 
+function activateCategoryTab(tab) {
+  const nextCat = tab.dataset.category;
+  state.activeCategory = nextCat;
+
+  dom.categoryTabs.forEach((btn) => {
+    const isAct = btn === tab;
+    btn.classList.toggle("active", isAct);
+    btn.setAttribute("aria-selected", String(isAct));
+  });
+
+  if (nextCat !== "kit") {
+    state.activeLayout = "all";
+    setGroupActive(dom.layoutPills, (p) => p.dataset.layout === "all");
+  }
+  if (nextCat !== "keycap") {
+    state.activeKeycapType = "all";
+    setGroupActive(dom.keycapPills, (p) => p.dataset.keycapType === "all");
+  }
+  renderAll();
+}
+
 function bindEvents() {
-  // 主分類 Tab 切換
-  dom.categoryTabs.forEach((tab) => {
-    tab.addEventListener("click", () => {
-      const nextCat = tab.dataset.category;
-      state.activeCategory = nextCat;
-
-      dom.categoryTabs.forEach((btn) => {
-        const isAct = btn === tab;
-        btn.classList.toggle("active", isAct);
-        btn.setAttribute("aria-selected", String(isAct));
-      });
-
-      if (nextCat !== "kit") {
-        state.activeLayout = "all";
-        dom.layoutPills.forEach((p) => p.classList.toggle("active", p.dataset.layout === "all"));
+  // 主分類 Tab 切換（支援滑鼠點擊與 WAI-ARIA 方向鍵／Home／End 切換）
+  const tabList = Array.from(dom.categoryTabs);
+  tabList.forEach((tab, index) => {
+    tab.addEventListener("click", () => activateCategoryTab(tab));
+    tab.addEventListener("keydown", (e) => {
+      let targetIndex = -1;
+      if (e.key === "ArrowRight") targetIndex = (index + 1) % tabList.length;
+      else if (e.key === "ArrowLeft") targetIndex = (index - 1 + tabList.length) % tabList.length;
+      else if (e.key === "Home") targetIndex = 0;
+      else if (e.key === "End") targetIndex = tabList.length - 1;
+      if (targetIndex !== -1) {
+        e.preventDefault();
+        tabList[targetIndex].focus();
+        activateCategoryTab(tabList[targetIndex]);
       }
-      if (nextCat !== "keycap") {
-        state.activeKeycapType = "all";
-        dom.keycapPills.forEach((p) => p.classList.toggle("active", p.dataset.keycapType === "all"));
-      }
-      renderAll();
     });
   });
 
@@ -984,7 +1007,7 @@ function bindEvents() {
   dom.layoutPills.forEach((pill) => {
     pill.addEventListener("click", () => {
       state.activeLayout = pill.dataset.layout;
-      dom.layoutPills.forEach((p) => p.classList.toggle("active", p === pill));
+      setGroupActive(dom.layoutPills, (p) => p === pill);
       renderAll();
     });
   });
@@ -993,7 +1016,7 @@ function bindEvents() {
   dom.keycapPills.forEach((pill) => {
     pill.addEventListener("click", () => {
       state.activeKeycapType = pill.dataset.keycapType;
-      dom.keycapPills.forEach((p) => p.classList.toggle("active", p === pill));
+      setGroupActive(dom.keycapPills, (p) => p === pill);
       renderAll();
     });
   });
@@ -1002,18 +1025,33 @@ function bindEvents() {
   dom.sourceBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
       state.activeSource = btn.dataset.source;
-      dom.sourceBtns.forEach((b) => b.classList.toggle("active", b === btn));
+      setGroupActive(dom.sourceBtns, (b) => b === btn);
       renderAll();
     });
   });
 
-  // 即時關鍵字搜尋
+  // 即時關鍵字搜尋（支援 Escape 快速清除或離開輸入框）
   dom.searchInput.addEventListener("input", () => {
     state.searchQuery = dom.searchInput.value;
     const hasVal = state.searchQuery.length > 0;
     dom.btnClearSearch.classList.toggle("hidden", !hasVal);
     dom.searchKbd.classList.toggle("hidden", hasVal);
     renderAll();
+  });
+
+  dom.searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (dom.searchInput.value) {
+        e.preventDefault();
+        state.searchQuery = "";
+        dom.searchInput.value = "";
+        dom.btnClearSearch.classList.add("hidden");
+        dom.searchKbd.classList.remove("hidden");
+        renderAll();
+      } else {
+        dom.searchInput.blur();
+      }
+    }
   });
 
   dom.btnClearSearch.addEventListener("click", () => {
@@ -1038,7 +1076,7 @@ function bindEvents() {
   dom.btnEmptyReset.addEventListener("click", resetAllFilters);
   dom.btnLoadMore.addEventListener("click", loadMoreForActiveScope);
 
-  // 畫面側邊：回到最上方浮動按鈕（捲動超過 260px 時平滑顯示）
+  // 畫面側邊：回到最上方浮動按鈕（捲動超過 260px 時顯示，尊重 reduced-motion）
   if (dom.btnBackToTop) {
     const syncBackToTop = () => {
       dom.btnBackToTop.classList.toggle("visible", window.scrollY > 260);
@@ -1046,7 +1084,8 @@ function bindEvents() {
     window.addEventListener("scroll", syncBackToTop, { passive: true });
     syncBackToTop();
     dom.btnBackToTop.addEventListener("click", () => {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
     });
   }
 }
