@@ -1,33 +1,33 @@
 /* ============================================================================
- * 鍵盤資訊統整網站 — Apple HIG / Liquid Glass 網頁樣式表
+ * 鍵盤資訊統整網站 — Apple HIG / Liquid Glass 亮色樣式表
  * ----------------------------------------------------------------------------
  * 依據：apple-design skill（references/web-build.md、references/tokens.md、
  *       assets/apple-style.css 與 Apple Human Interface Guidelines）
- * - 雙層架構：內容層使用不透明語意表面（--bg-grouped / --bg-cell）；
+ * - 雙層架構：內容層使用不透明亮色語意表面（#f2f2f7 / #ffffff）；
  *   Liquid Glass（backdrop-filter）僅套用於功能浮動層（sidebar、toolbar、tabbar、back-to-top）
- * - 自動淺／深色模式：跟隨系統 prefers-color-scheme（不提供站內外觀開關）
+ * - 固定 Apple 亮色系：依使用者指定全站採用 Apple 同款亮色介面（不隨系統切換深色）
  * - 空間自適應：寬度 < 900px 為 iOS 風格底部懸浮 Tab Bar；≥ 900px 為 macOS 風格 Split View 側邊欄
  * ============================================================================ */
 
-/* ---------- Tokens：淺色模式（系統預設） ---------- */
+/* ---------- Tokens：Apple 同款亮色模式 ---------- */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
-  /* 語意底色（Apple 系統語意命名） */
+  /* 語意底色（Apple 系統亮色語意命名） */
   --bg: #ffffff;                    /* systemBackground */
   --bg-2: #f2f2f7;                  /* secondarySystemBackground */
   --bg-grouped: #f2f2f7;            /* systemGroupedBackground */
   --bg-cell: #ffffff;               /* secondarySystemGroupedBackground */
   --bg-elevated: #f2f2f7;           /* 關閉透明度時的功能層實色底 */
 
-  /* 語意文字（淺色 --label-2 與 --placeholder 皆符合 ≥ 4.5:1） */
+  /* 語意文字（--label-2 與 --placeholder 實算皆符合 ≥ 4.5:1） */
   --label: #000000;
   --label-2: rgba(60, 60, 67, 0.73);
   --label-3: rgba(60, 60, 67, 0.3);
   --label-4: rgba(60, 60, 67, 0.18);
   --placeholder: rgba(60, 60, 67, 0.76);
   --separator: rgba(60, 60, 67, 0.29);
-  --hairline: rgba(60, 60, 67, 0.14);
+  --hairline: rgba(60, 60, 67, 0.13);
 
   /* 控制項填充 */
   --fill: rgba(120, 120, 128, 0.2);
@@ -39,13 +39,13 @@
   /* 系統強調與狀態色 */
   --accent: #007aff;                /* 焦點外框與圖示點綴（不用於正文） */
   --accent-fill: #0071ec;           /* 主要按鈕底色，白字 ≥ 4.5:1 */
-  --accent-text: #0062ce;           /* 淺底／tinted 強調文字 ≥ 4.5:1 */
+  --accent-text: #0062ce;           /* 亮底／tinted 強調文字 ≥ 4.5:1 */
   --red: #ff3b30;
   --green: #34c759;
   --orange: #ff9500;
   --gray: #8e8e93;
 
-  /* 鍵盤類別與來源語意徽章（淺色實算皆 ≥ 5.7:1） */
+  /* 鍵盤類別與來源語意徽章（亮色實算皆 ≥ 5.7:1） */
   --cat-kit-bg: #fff3df;
   --cat-kit-fg: #8f5100;
   --cat-keycap-bg: #e3f5f3;
@@ -54,18 +54,19 @@
   --cat-switch-fg: #2c4d75;
   --subtag-bg: #eeeef0;
   --subtag-fg: #3c3c43;
-  --source-bg: #1c1c1e;
-  --source-geekhack-fg: #f4cf93;
-  --source-zfrontier-fg: #8adbd1;
+  --source-bg: #ffffff;
+  --source-border: rgba(60, 60, 67, 0.16);
+  --source-geekhack-fg: #8f5100;
+  --source-zfrontier-fg: #0f625c;
   --notice-bg: #fef4e2;
   --notice-fg: #8a4b00;
   --notice-border: rgba(138, 75, 0, 0.22);
 
-  /* Liquid Glass 功能層近似材質 */
-  --glass-bg: rgba(255, 255, 255, 0.62);
-  --glass-border: rgba(60, 60, 67, 0.16);
-  --glass-highlight: rgba(255, 255, 255, 0.72);
-  --glass-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+  /* Liquid Glass 亮色功能層材質 */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(60, 60, 67, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 2px 14px rgba(0, 0, 0, 0.07);
 
   /* 圓角與固定間距（同心圓角系統） */
   --radius-sm: 10px;
@@ -100,103 +101,6 @@
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-base: 0.32s;
   --dur-fast: 0.15s;
-}
-
-/* ---------- Tokens：深色模式（自動跟隨系統） ---------- */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #000000;
-    --bg-2: #1c1c1e;
-    --bg-grouped: #000000;
-    --bg-cell: #1c1c1e;
-    --bg-elevated: #1c1c1e;
-    --label: #ffffff;
-    --label-2: rgba(235, 235, 245, 0.6);
-    --label-3: rgba(235, 235, 245, 0.3);
-    --label-4: rgba(235, 235, 245, 0.16);
-    --placeholder: rgba(235, 235, 245, 0.6);
-    --separator: rgba(84, 84, 88, 0.6);
-    --hairline: rgba(255, 255, 255, 0.08);
-    --fill: rgba(120, 120, 128, 0.36);
-    --fill-2: rgba(120, 120, 128, 0.24);
-    --switch-off: #39393d;
-    --segment-selected: #636366;
-    --segment-track: rgba(118, 118, 128, 0.24);
-    --accent: #0a84ff;
-    --accent-fill: #0974df;
-    --accent-text: #3f9eff;
-    --red: #ff453a;
-    --green: #30d158;
-    --orange: #ff9f0a;
-    --gray: #8e8e93;
-
-    /* 深色模式自訂小字皆達 ≥ 7.8:1（符合 dark-mode.md 7:1 建議） */
-    --cat-kit-bg: #352b1d;
-    --cat-kit-fg: #f2c37d;
-    --cat-keycap-bg: #1b3331;
-    --cat-keycap-fg: #7fd6cc;
-    --cat-switch-bg: #1f2d42;
-    --cat-switch-fg: #9ec5f8;
-    --subtag-bg: #2c2c2e;
-    --subtag-fg: #e5e5ea;
-    --source-bg: #161618;
-    --source-geekhack-fg: #f4cf93;
-    --source-zfrontier-fg: #8adbd1;
-    --notice-bg: #2d261c;
-    --notice-fg: #f2c37d;
-    --notice-border: rgba(242, 195, 125, 0.28);
-
-    --glass-bg: rgba(30, 30, 32, 0.62);
-    --glass-border: rgba(255, 255, 255, 0.14);
-    --glass-highlight: rgba(255, 255, 255, 0.12);
-    --glass-shadow: 0 4px 18px rgba(0, 0, 0, 0.36);
-  }
-}
-
-/* 僅供自動化對比檢測腳本讀取深色 Token（不向終端使用者暴露手動切換開關） */
-:root[data-theme="dark"] {
-  --bg: #000000;
-  --bg-2: #1c1c1e;
-  --bg-grouped: #000000;
-  --bg-cell: #1c1c1e;
-  --bg-elevated: #1c1c1e;
-  --label: #ffffff;
-  --label-2: rgba(235, 235, 245, 0.6);
-  --label-3: rgba(235, 235, 245, 0.3);
-  --label-4: rgba(235, 235, 245, 0.16);
-  --placeholder: rgba(235, 235, 245, 0.6);
-  --separator: rgba(84, 84, 88, 0.6);
-  --hairline: rgba(255, 255, 255, 0.08);
-  --fill: rgba(120, 120, 128, 0.36);
-  --fill-2: rgba(120, 120, 128, 0.24);
-  --switch-off: #39393d;
-  --segment-selected: #636366;
-  --segment-track: rgba(118, 118, 128, 0.24);
-  --accent: #0a84ff;
-  --accent-fill: #0974df;
-  --accent-text: #3f9eff;
-  --red: #ff453a;
-  --green: #30d158;
-  --orange: #ff9f0a;
-  --gray: #8e8e93;
-  --cat-kit-bg: #352b1d;
-  --cat-kit-fg: #f2c37d;
-  --cat-keycap-bg: #1b3331;
-  --cat-keycap-fg: #7fd6cc;
-  --cat-switch-bg: #1f2d42;
-  --cat-switch-fg: #9ec5f8;
-  --subtag-bg: #2c2c2e;
-  --subtag-fg: #e5e5ea;
-  --source-bg: #161618;
-  --source-geekhack-fg: #f4cf93;
-  --source-zfrontier-fg: #8adbd1;
-  --notice-bg: #2d261c;
-  --notice-fg: #f2c37d;
-  --notice-border: rgba(242, 195, 125, 0.28);
-  --glass-bg: rgba(30, 30, 32, 0.62);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-highlight: rgba(255, 255, 255, 0.12);
-  --glass-shadow: 0 4px 18px rgba(0, 0, 0, 0.36);
 }
 
 /* ============================================================================
@@ -991,17 +895,19 @@ button {
   background: var(--bg-cell);
   border-radius: var(--radius-lg);
   border: 0.5px solid var(--hairline);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .news-card {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: transform var(--dur-fast) ease-out, border-color var(--dur-fast) ease-out;
+  transition: transform var(--dur-fast) ease-out, border-color var(--dur-fast) ease-out, box-shadow var(--dur-fast) ease-out;
 }
 
 .news-card:hover {
   border-color: var(--separator);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
 }
 
 .card-media {
@@ -1043,7 +949,7 @@ button {
   letter-spacing: 0.06em;
 }
 
-/* 來源角標：高對比實色徽章（不在內容圖片上套毛玻璃） */
+/* 來源角標：亮色實色白底徽章（不在內容圖片上套毛玻璃），確保亮暗圖皆清晰可讀 */
 .source-badge {
   position: absolute;
   top: 12px;
@@ -1058,6 +964,8 @@ button {
   font-weight: 600;
   letter-spacing: 0.03em;
   background: var(--source-bg);
+  border: 0.5px solid var(--source-border);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
 
 .source-badge.source-geekhack {
@@ -1503,28 +1411,10 @@ div[id^="fire_app_check_"] {
 }
 
 @media (prefers-contrast: more) {
-  :root:not([data-theme="dark"]) {
+  :root {
     --label-2: rgba(60, 60, 67, 0.85);
     --label-3: rgba(60, 60, 67, 0.72);
     --separator: rgba(60, 60, 67, 0.7);
     --hairline: rgba(60, 60, 67, 0.45);
-  }
-}
-
-@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --label-2: rgba(235, 235, 245, 0.85);
-    --label-3: rgba(235, 235, 245, 0.72);
-    --separator: rgba(235, 235, 245, 0.55);
-    --hairline: rgba(235, 235, 245, 0.35);
-  }
-}
-
-@media (prefers-contrast: more) {
-  :root[data-theme="dark"] {
-    --label-2: rgba(235, 235, 245, 0.85);
-    --label-3: rgba(235, 235, 245, 0.72);
-    --separator: rgba(235, 235, 245, 0.55);
-    --hairline: rgba(235, 235, 245, 0.35);
   }
 }
