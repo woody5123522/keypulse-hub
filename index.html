@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: http:; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; connect-src 'self' https://firestore.googleapis.com https://firebaseappcheck.googleapis.com https://*.googleapis.com https://www.gstatic.com https://www.google.com/recaptcha/; object-src 'none'; base-uri 'self'; form-action 'none';"
@@ -12,136 +12,135 @@
     name="description"
     content="鍵盤資訊統整網站每日自動匯整 Geekhack 與 zFrontier（裝備前線）客製化機械鍵盤最新 IC / GB 情報，涵蓋套件配列篩選、GMK / DCS 鍵帽與各大軸體新品，依原始發帖時間由新到舊即時呈現。"
   />
-  <meta name="theme-color" content="#1d1f22" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261213-darkgray" />
+  <link rel="stylesheet" href="./styles.css?v=20261213-apple-hig" />
 </head>
 <body>
   <a class="skip-link" href="#news-grid">跳至情報列表</a>
 
-  <!-- ====================================================================== -->
-  <!-- 頂部導覽列（功能浮動層：純淨唯讀檢索介面，網站名稱置於右側）           -->
-  <!-- ====================================================================== -->
-  <header class="site-header" id="site-header">
-    <div class="header-inner">
-      <div class="header-left">
-        <div class="header-stats" aria-label="資料統計">
-          <div class="stat-cell">
-            <span class="stat-label">收錄情報</span>
-            <span class="stat-value mono" id="stat-total">--</span>
-          </div>
+  <div class="app">
+    <div class="split" id="app-split">
+      <!-- ================================================================== -->
+      <!-- 功能浮動層 1：macOS 風格 Liquid Glass 側邊欄（寬度 ≥ 900px 顯示）    -->
+      <!-- ================================================================== -->
+      <aside class="sidebar glass" id="app-sidebar" aria-label="主導覽側邊欄">
+        <a href="#top" class="sidebar-brand" id="brand-home" aria-label="鍵盤資訊統整網站 回到頂部">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2.5" y="4" width="19" height="16" rx="3.5" />
+              <rect x="6" y="7" width="12" height="9" rx="1.75" />
+              <path d="M9.5 11.5h5" />
+            </svg>
+          </span>
+          <span class="sidebar-brand-copy">
+            <span class="sidebar-brand-name">鍵盤資訊統整網站</span>
+            <span class="sidebar-brand-sub mono">GEEKHACK · ZFRONTIER</span>
+          </span>
+        </a>
+
+        <div class="sidebar-stat" aria-label="收錄情報總數">
+          <span class="t-caption-1 t-secondary">收錄情報</span>
+          <span class="sidebar-stat-value mono" id="stat-total">--</span>
         </div>
 
-        <nav class="header-actions mono" aria-label="資料來源論壇">
-          <a href="https://geekhack.org/index.php?board=132.0" target="_blank" rel="noopener noreferrer">Geekhack IC</a>
-          <span class="link-sep" aria-hidden="true">·</span>
-          <a href="https://geekhack.org/index.php?board=70.0" target="_blank" rel="noopener noreferrer">Geekhack GB</a>
-          <span class="link-sep" aria-hidden="true">·</span>
-          <a href="https://www.zfrontier.com/app/circle/1#2007" target="_blank" rel="noopener noreferrer">zFrontier</a>
+        <p class="sidebar-section-label">分類瀏覽</p>
+        <nav class="sidebar-nav" aria-label="產品主分類">
+          <button type="button" class="sidebar-item" data-category="all" aria-current="page" id="side-all">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" />
+              <rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" />
+              <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+            <span>全部新品</span>
+          </button>
+          <button type="button" class="sidebar-item" data-category="kit" id="side-kit">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="5" width="20" height="14" rx="2.5" />
+              <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6" />
+            </svg>
+            <span>套件 (Kits)</span>
+          </button>
+          <button type="button" class="sidebar-item" data-category="keycap" id="side-keycap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <rect x="6.5" y="7" width="11" height="8.5" rx="1.5" />
+            </svg>
+            <span>鍵帽 (GMK / DCS)</span>
+          </button>
+          <button type="button" class="sidebar-item" data-category="switch" id="side-switch">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4v6M9 7h6" />
+              <path d="M5 11h14l-1.5 8.5a1.5 1.5 0 0 1-1.48 1.25H7.98A1.5 1.5 0 0 1 6.5 19.5L5 11Z" />
+            </svg>
+            <span>軸體 (Switches)</span>
+          </button>
         </nav>
-      </div>
 
-      <a href="#top" class="brand" id="brand-home" aria-label="鍵盤資訊統整網站 首頁">
-        <span class="brand-text brand-text-right">
-          <span class="brand-name">鍵盤資訊統整網站</span>
-          <span class="brand-sub">GEEKHACK · ZFRONTIER</span>
-        </span>
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <rect x="2.5" y="3.5" width="19" height="17" rx="3.5" stroke="currentColor" stroke-width="1.6" />
-            <rect x="5.5" y="6" width="13" height="10.5" rx="2" stroke="#C6CAD2" stroke-width="1.4" />
-            <path d="M9.5 11.25H14.5" stroke="#E6E8EC" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
-        </span>
-      </a>
-    </div>
-  </header>
+        <p class="sidebar-section-label">資料來源</p>
+        <nav class="sidebar-links" aria-label="資料來源論壇">
+          <a class="sidebar-link" href="https://geekhack.org/index.php?board=132.0" target="_blank" rel="noopener noreferrer">
+            <span>Geekhack IC</span>
+            <span class="sidebar-link-ext" aria-hidden="true">↗</span>
+          </a>
+          <a class="sidebar-link" href="https://geekhack.org/index.php?board=70.0" target="_blank" rel="noopener noreferrer">
+            <span>Geekhack GB</span>
+            <span class="sidebar-link-ext" aria-hidden="true">↗</span>
+          </a>
+          <a class="sidebar-link" href="https://www.zfrontier.com/app/circle/1#2007" target="_blank" rel="noopener noreferrer">
+            <span>zFrontier 裝備前線</span>
+            <span class="sidebar-link-ext" aria-hidden="true">↗</span>
+          </a>
+          <a class="sidebar-link" href="https://github.com/woody5123522/keypulse-hub" target="_blank" rel="noopener noreferrer">
+            <span>GitHub 專案</span>
+            <span class="sidebar-link-ext" aria-hidden="true">↗</span>
+          </a>
+        </nav>
+      </aside>
 
-  <main id="top">
-    <h1 class="sr-only">鍵盤資訊統整網站</h1>
-
-    <!-- ==================================================================== -->
-    <!-- Fallback 範例模式提示橫幅（僅在離線或尚無資料時顯示）                 -->
-    <!-- ==================================================================== -->
-    <section class="container">
-      <div class="demo-banner hidden" id="demo-banner" role="status">
-        <div class="demo-banner-copy">
-          <span class="demo-tag mono">FALLBACK DEMO</span>
-          <p id="demo-banner-text">
-            目前暫時無法連線至資料庫，系統已自動載入範例情報供您預覽檢索介面。
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================================================================== -->
-    <!-- 主篩選列（鍵帽分區四等分）+ 動態二級小分類 + 來源／搜尋列             -->
-    <!-- ==================================================================== -->
-    <section class="filter-bar-wrap" id="filter-bar" aria-label="情報篩選與搜尋">
-      <div class="container">
-        <div class="filter-primary-row">
-          <!-- 三大主分類 + 全部（四等分鍵帽分區） -->
-          <div class="category-tabs" role="tablist" aria-label="產品主分類">
-            <button type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="news-grid" data-category="all" id="tab-all">
-              <span>全部新品</span>
+      <!-- ================================================================== -->
+      <!-- 主要畫面區（功能浮動層頂部工具列 + 內容層卡片與清單）                 -->
+      <!-- ================================================================== -->
+      <div class="main-column" id="top">
+        <!-- 功能浮動層 2：頂部 Liquid Glass 工具列（含側欄切換與尾端搜尋列） -->
+        <header class="toolbar glass" id="site-header">
+          <div class="toolbar-leading">
+            <button
+              type="button"
+              class="toolbar-icon-btn sidebar-toggle-btn"
+              id="btn-toggle-sidebar"
+              aria-label="切換側邊欄顯示"
+              aria-controls="app-sidebar"
+              aria-expanded="true"
+              title="顯示或隱藏側邊欄"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2.5" />
+                <path d="M9 4v16" />
+              </svg>
             </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="news-grid" data-category="kit" id="tab-kit">
-              <span>套件 (Kits)</span>
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="news-grid" data-category="keycap" id="tab-keycap">
-              <span>鍵帽 (GMK / DCS)</span>
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="news-grid" data-category="switch" id="tab-switch">
-              <span>軸體 (Switches)</span>
-            </button>
-          </div>
 
-          <!-- 套件專屬二級配列篩選器 -->
-          <div class="subfilter-tray" id="kit-layout-tray" aria-hidden="true">
-            <div class="subfilter-inner">
-              <div class="pill-group" role="group" aria-label="套件配列篩選">
-                <button type="button" class="pill-btn active" aria-pressed="true" data-layout="all">全部配列</button>
-                <button type="button" class="pill-btn" aria-pressed="false" data-layout="60%">60%</button>
-                <button type="button" class="pill-btn" aria-pressed="false" data-layout="65%">65%</button>
-                <button type="button" class="pill-btn" aria-pressed="false" data-layout="75%">75%</button>
-                <button type="button" class="pill-btn" aria-pressed="false" data-layout="80% (TKL)">80% (TKL)</button>
-                <button type="button" class="pill-btn" aria-pressed="false" data-layout="Alice / Ergo">Alice / Ergo</button>
-                <button type="button" class="pill-btn" aria-pressed="false" data-layout="100% / 98%">100% / 98%</button>
-                <button type="button" class="pill-btn" aria-pressed="false" data-layout="Pad / 其他">Pad / 其他</button>
-              </div>
+            <div class="toolbar-identity">
+              <span class="toolbar-brand-compact">鍵盤資訊統整網站</span>
+              <span class="toolbar-view-title" id="toolbar-title">全部新品</span>
+              <span class="toolbar-count-pill mono" id="stat-total-compact" aria-label="收錄情報總數">--</span>
             </div>
           </div>
 
-          <!-- 鍵帽體系二級篩選器 -->
-          <div class="subfilter-tray" id="keycap-type-tray" aria-hidden="true">
-            <div class="subfilter-inner">
-              <div class="pill-group" role="group" aria-label="鍵帽體系篩選">
-                <button type="button" class="pill-btn active" aria-pressed="true" data-keycap-type="all">全部體系</button>
-                <button type="button" class="pill-btn" aria-pressed="false" data-keycap-type="GMK">GMK（Cyl / MTNU）</button>
-                <button type="button" class="pill-btn" aria-pressed="false" data-keycap-type="DCS">DCS（Signature Plastics）</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 來源篩選與即時搜尋 -->
-          <div class="filter-controls">
-            <div class="source-segment" role="group" aria-label="情報來源過濾">
-              <button type="button" class="segment-btn active" aria-pressed="true" data-source="all" id="src-all">全部來源</button>
-              <button type="button" class="segment-btn" aria-pressed="false" data-source="Geekhack" id="src-geekhack">Geekhack</button>
-              <button type="button" class="segment-btn" aria-pressed="false" data-source="zFrontier" id="src-zfrontier">zFrontier</button>
-            </div>
-
-            <div class="search-box">
-              <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <circle cx="11" cy="11" r="7.5" stroke="currentColor" stroke-width="1.8" />
-                <path d="M20 20l-3.6-3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          <div class="toolbar-trailing">
+            <div class="search-field-wrap">
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7.5" />
+                <path d="M20 20l-3.6-3.6" />
               </svg>
               <input
                 type="search"
                 id="search-input"
-                class="search-input"
+                class="field search-input"
                 maxlength="120"
-                placeholder="搜尋套件、GMK、DCS、軸體..."
+                placeholder="搜尋套件、GMK、DCS、軸體…"
                 autocomplete="off"
                 aria-label="即時關鍵字搜尋"
               />
@@ -152,137 +151,216 @@
                 id="btn-clear-search"
                 aria-label="清除搜尋關鍵字"
               >
-                ×
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
               </button>
             </div>
           </div>
-        </div>
-      </div>
-    </section>
+        </header>
 
-    <!-- ==================================================================== -->
-    <!-- 結果資訊列與情報卡片網格                                              -->
-    <!-- ==================================================================== -->
-    <section class="feed-section">
-      <div class="container">
-        <div class="feed-toolbar">
-          <div class="feed-summary">
-            <span id="results-count">正在載入最新情報…</span>
-            <button type="button" class="link-reset hidden" id="btn-reset-filters">重設篩選條件</button>
+        <!-- 內容層：不透明標準表面，不套用 Liquid Glass -->
+        <main class="screen">
+          <!-- 標題列（Large Title + 結果統計與重設動作） -->
+          <div class="title-row">
+            <div class="title-stack">
+              <h1 class="t-large-title page-title" id="page-title">全部新品</h1>
+              <p class="t-footnote t-secondary title-meta">
+                <span id="results-count">正在載入最新情報…</span>
+                <span class="meta-dot" aria-hidden="true">·</span>
+                <span class="mono">排序：原始發帖時間（新 → 舊）</span>
+              </p>
+            </div>
+            <button type="button" class="btn btn--plain btn-reset-inline hidden" id="btn-reset-filters">
+              重設篩選
+            </button>
           </div>
-          <div class="sort-indicator mono" title="預設強制依原始發帖時間由新到舊排序">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M3 6h14M3 12h10M3 18h6M19 5v14m0 0-3-3m3 3 3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <span>排序：原始發帖時間（新 → 舊）</span>
-          </div>
-        </div>
 
-        <!-- 卡片列表容器 -->
-        <div class="news-grid" id="news-grid" aria-live="polite"></div>
-
-        <!-- 無符合結果狀態 -->
-        <div class="empty-state hidden" id="empty-state">
-          <div class="empty-icon" aria-hidden="true">
-            <svg width="36" height="36" viewBox="0 0 24 24" fill="none">
-              <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="1.5" />
-              <path d="M7 9.5h2M11 9.5h2M15 9.5h2M7 13h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-            </svg>
-          </div>
-          <h2 class="empty-title" id="empty-title">找不到符合條件的情報</h2>
-          <p class="empty-desc" id="empty-desc">請嘗試切換分類、配列標籤，或清除目前的搜尋關鍵字。</p>
-          <button type="button" class="btn btn-primary-action btn-sm" id="btn-empty-reset">返回全部新品</button>
-        </div>
-
-        <!-- 依目前所選分類／配列載入更多歷史情報 -->
-        <div class="load-more-wrap hidden" id="load-more-wrap">
-          <button type="button" class="btn btn-outline btn-load-more" id="btn-load-more">
-            <span id="load-more-label">載入更多情報</span>
-          </button>
-          <p class="load-more-hint hidden" id="load-more-hint"></p>
-        </div>
-
-        <!-- 站外論壇一鍵帶字檢索（僅於輸入搜尋關鍵字時顯示，零後端負擔） -->
-        <div class="forum-search-box hidden" id="forum-search-box" aria-live="polite">
-          <div class="forum-search-copy">
-            <span class="forum-search-badge">論壇延伸檢索</span>
-            <p class="forum-search-desc" id="forum-search-desc">
-              站內找不到，或想直接查詢論壇更早的討論串？一鍵帶入關鍵字前往搜尋：
+          <!-- Fallback 離線範例提示卡（僅在離線或尚無資料時顯示） -->
+          <div class="demo-banner hidden" id="demo-banner" role="status">
+            <span class="demo-tag mono">範例模式</span>
+            <p class="t-footnote" id="demo-banner-text">
+              目前暫時無法連線至資料庫，系統已自動載入範例情報供您預覽檢索介面。
             </p>
           </div>
-          <div class="forum-search-actions">
-            <a
-              class="btn btn-outline btn-sm forum-search-link link-geekhack"
-              id="link-search-geekhack"
-              href="https://www.google.com/search"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span id="label-search-geekhack">前往 Geekhack 搜尋</span>
-              <span aria-hidden="true">↗</span>
-            </a>
-            <a
-              class="btn btn-outline btn-sm forum-search-link link-zfrontier"
-              id="link-search-zfrontier"
-              href="https://www.google.com/search"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span id="label-search-zfrontier">前往 zFrontier 搜尋</span>
-              <span aria-hidden="true">↗</span>
-            </a>
-            <a
-              class="btn btn-outline btn-sm forum-search-link link-both"
-              id="link-search-both"
-              href="https://www.google.com/search"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span id="label-search-both">兩大論壇同步搜尋</span>
-              <span aria-hidden="true">↗</span>
-            </a>
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
 
-  <!-- ====================================================================== -->
-  <!-- 頁尾                                                                   -->
-  <!-- ====================================================================== -->
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <div class="footer-brand">
-        <strong>鍵盤資訊統整網站</strong>
-        <span>純唯讀公開情報檢索站 · 本站不蒐集個人資料、不使用追蹤 Cookie 或第三方字型／分析服務</span>
+          <!-- 篩選控制區：來源 Segmented Control + 漸進揭露二級 Scope Bar -->
+          <section class="controls-band" aria-label="來源與規格篩選">
+            <div class="segmented" role="group" aria-label="情報來源過濾">
+              <button type="button" class="segment-btn" aria-pressed="true" data-source="all" id="src-all">全部來源</button>
+              <button type="button" class="segment-btn" aria-pressed="false" data-source="Geekhack" id="src-geekhack">Geekhack</button>
+              <button type="button" class="segment-btn" aria-pressed="false" data-source="zFrontier" id="src-zfrontier">zFrontier</button>
+            </div>
+
+            <!-- 套件專屬二級配列 Scope Bar -->
+            <div class="subfilter-tray" id="kit-layout-tray" aria-hidden="true">
+              <div class="subfilter-inner">
+                <div class="scope-group" role="group" aria-label="套件配列篩選">
+                  <button type="button" class="scope-chip" aria-pressed="true" data-layout="all">全部配列</button>
+                  <button type="button" class="scope-chip" aria-pressed="false" data-layout="60%">60%</button>
+                  <button type="button" class="scope-chip" aria-pressed="false" data-layout="65%">65%</button>
+                  <button type="button" class="scope-chip" aria-pressed="false" data-layout="75%">75%</button>
+                  <button type="button" class="scope-chip" aria-pressed="false" data-layout="80% (TKL)">80% (TKL)</button>
+                  <button type="button" class="scope-chip" aria-pressed="false" data-layout="Alice / Ergo">Alice / Ergo</button>
+                  <button type="button" class="scope-chip" aria-pressed="false" data-layout="100% / 98%">100% / 98%</button>
+                  <button type="button" class="scope-chip" aria-pressed="false" data-layout="Pad / 其他">Pad / 其他</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 鍵帽體系二級 Scope Bar -->
+            <div class="subfilter-tray" id="keycap-type-tray" aria-hidden="true">
+              <div class="subfilter-inner">
+                <div class="scope-group" role="group" aria-label="鍵帽體系篩選">
+                  <button type="button" class="scope-chip" aria-pressed="true" data-keycap-type="all">全部體系</button>
+                  <button type="button" class="scope-chip" aria-pressed="false" data-keycap-type="GMK">GMK（Cyl / MTNU）</button>
+                  <button type="button" class="scope-chip" aria-pressed="false" data-keycap-type="DCS">DCS（Signature Plastics）</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 情報卡片集合網格 -->
+          <section class="feed-section" aria-label="新品情報列表">
+            <div class="news-grid" id="news-grid" aria-live="polite"></div>
+
+            <!-- 空狀態（單一主按鈕引導下一步） -->
+            <div class="card empty-state hidden" id="empty-state">
+              <div class="empty-icon" aria-hidden="true">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+                  <path d="M7 9.5h2M11 9.5h2M15 9.5h2M7 13.5h10" />
+                </svg>
+              </div>
+              <h2 class="t-title-3 empty-title" id="empty-title">找不到符合條件的情報</h2>
+              <p class="t-subhead t-secondary empty-desc" id="empty-desc">
+                請嘗試切換分類、配列標籤，或清除目前的搜尋關鍵字。
+              </p>
+              <button type="button" class="btn btn--prominent" id="btn-empty-reset">返回全部新品</button>
+            </div>
+
+            <!-- 依目前分類／配列載入更多 -->
+            <div class="load-more-wrap hidden" id="load-more-wrap">
+              <button type="button" class="btn btn--tinted btn-load-more" id="btn-load-more">
+                <span id="load-more-label">載入更多情報</span>
+              </button>
+              <p class="t-footnote t-secondary load-more-hint hidden" id="load-more-hint"></p>
+            </div>
+
+            <!-- 站外論壇延伸檢索（Apple Inset Grouped List 樣式） -->
+            <section class="forum-search-section hidden" id="forum-search-box" aria-live="polite">
+              <p class="list-section-header">論壇延伸檢索</p>
+              <p class="t-footnote t-secondary forum-search-desc" id="forum-search-desc">
+                站內找不到，或想查詢論壇更早的討論串？可直接帶入關鍵字前往搜尋：
+              </p>
+              <div class="list">
+                <a
+                  class="list-row"
+                  id="link-search-geekhack"
+                  href="https://www.google.com/search"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span id="label-search-geekhack">前往 Geekhack 搜尋</span>
+                  <span class="chevron" aria-hidden="true">›</span>
+                </a>
+                <a
+                  class="list-row"
+                  id="link-search-zfrontier"
+                  href="https://www.google.com/search"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span id="label-search-zfrontier">前往 zFrontier 搜尋</span>
+                  <span class="chevron" aria-hidden="true">›</span>
+                </a>
+                <a
+                  class="list-row"
+                  id="link-search-both"
+                  href="https://www.google.com/search"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span id="label-search-both">兩大論壇同步搜尋</span>
+                  <span class="chevron" aria-hidden="true">›</span>
+                </a>
+              </div>
+            </section>
+          </section>
+
+          <!-- 頁尾（隱私聲明與論壇連結，窄螢幕亦完整可達） -->
+          <footer class="site-footer">
+            <div class="footer-brand">
+              <strong class="t-footnote">鍵盤資訊統整網站</strong>
+              <span class="t-caption-1 t-secondary">
+                純唯讀公開情報檢索站 · 本站不蒐集個人資料、不使用追蹤 Cookie 或第三方字型／分析服務
+              </span>
+            </div>
+            <nav class="footer-links mono" aria-label="站外來源與專案連結">
+              <a href="https://github.com/woody5123522/keypulse-hub" target="_blank" rel="noopener noreferrer">GitHub 專案</a>
+              <span class="link-sep" aria-hidden="true">·</span>
+              <a href="https://geekhack.org/index.php?board=132.0" target="_blank" rel="noopener noreferrer">Geekhack IC</a>
+              <span class="link-sep" aria-hidden="true">·</span>
+              <a href="https://geekhack.org/index.php?board=70.0" target="_blank" rel="noopener noreferrer">Geekhack GB</a>
+              <span class="link-sep" aria-hidden="true">·</span>
+              <a href="https://www.zfrontier.com/app/circle/1#2007" target="_blank" rel="noopener noreferrer">zFrontier</a>
+            </nav>
+          </footer>
+        </main>
       </div>
-      <nav class="footer-links mono" aria-label="站外來源與專案連結">
-        <a href="https://github.com/woody5123522/keypulse-hub" target="_blank" rel="noopener noreferrer">GitHub 專案</a>
-        <span class="link-sep" aria-hidden="true">·</span>
-        <a href="https://geekhack.org/index.php?board=132.0" target="_blank" rel="noopener noreferrer">Geekhack IC</a>
-        <span class="link-sep" aria-hidden="true">·</span>
-        <a href="https://geekhack.org/index.php?board=70.0" target="_blank" rel="noopener noreferrer">Geekhack GB</a>
-        <span class="link-sep" aria-hidden="true">·</span>
-        <a href="https://www.zfrontier.com/app/circle/1#2007" target="_blank" rel="noopener noreferrer">zFrontier</a>
-      </nav>
     </div>
-  </footer>
 
-  <!-- 畫面側邊：回到最上方浮動按鈕（功能浮動層） -->
-  <button
-    type="button"
-    class="back-to-top"
-    id="btn-back-to-top"
-    aria-label="回到最上方"
-    title="回到最上方"
-  >
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
-    <span class="mono">TOP</span>
-  </button>
+    <!-- ==================================================================== -->
+    <!-- 功能浮動層 3：iOS 風格懸浮底部 Liquid Glass Tab Bar（寬度 < 900px）   -->
+    <!-- ==================================================================== -->
+    <nav class="tabbar glass" aria-label="底部主分類導覽">
+      <button type="button" class="tab" data-category="all" aria-current="page" id="tab-all">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+        <span>全部</span>
+      </button>
+      <button type="button" class="tab" data-category="kit" id="tab-kit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="5" width="20" height="14" rx="2.5" />
+          <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6" />
+        </svg>
+        <span>套件</span>
+      </button>
+      <button type="button" class="tab" data-category="keycap" id="tab-keycap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <rect x="6.5" y="7" width="11" height="8.5" rx="1.5" />
+        </svg>
+        <span>鍵帽</span>
+      </button>
+      <button type="button" class="tab" data-category="switch" id="tab-switch">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 4v6M9 7h6" />
+          <path d="M5 11h14l-1.5 8.5a1.5 1.5 0 0 1-1.48 1.25H7.98A1.5 1.5 0 0 1 6.5 19.5L5 11Z" />
+        </svg>
+        <span>軸體</span>
+      </button>
+    </nav>
 
-  <!-- 原生 ES Module 入口（無需 Webpack / Vite 打包） -->
-  <script type="module" src="./app.js?v=20261213-darkgray"></script>
+    <!-- 功能浮動層 4：Liquid Glass 回到最上方按鈕 -->
+    <button
+      type="button"
+      class="back-to-top glass"
+      id="btn-back-to-top"
+      aria-label="回到最上方"
+      title="回到最上方"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 19V5M5 12l7-7 7 7" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- 原生 ES Module 入口（無需打包，遵循嚴格 CSP） -->
+  <script type="module" src="./app.js?v=20261213-apple-hig"></script>
 </body>
 </html>

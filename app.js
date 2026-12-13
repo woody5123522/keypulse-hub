@@ -217,12 +217,17 @@ let fbCtx = null; // { db, fsMod }
 // 3. DOM 參照
 // ============================================================================
 const dom = {
+  appSplit: document.getElementById("app-split"),
+  btnToggleSidebar: document.getElementById("btn-toggle-sidebar"),
+  pageTitle: document.getElementById("page-title"),
+  toolbarTitle: document.getElementById("toolbar-title"),
   statTotal: document.getElementById("stat-total"),
+  statTotalCompact: document.getElementById("stat-total-compact"),
   statMode: document.getElementById("stat-mode"),
   demoBanner: document.getElementById("demo-banner"),
   demoBannerText: document.getElementById("demo-banner-text"),
 
-  categoryTabs: document.querySelectorAll(".tab-btn"),
+  categoryNavItems: document.querySelectorAll("[data-category]"),
   sourceBtns: document.querySelectorAll(".segment-btn"),
   kitLayoutTray: document.getElementById("kit-layout-tray"),
   keycapTypeTray: document.getElementById("keycap-type-tray"),
@@ -661,6 +666,13 @@ function getFilteredItems() {
     .sort((a, b) => toDateObject(b.published_at).getTime() - toDateObject(a.published_at).getTime());
 }
 
+function sectionDisplayTitle(cat) {
+  if (cat === "kit") return "套件 (Kits)";
+  if (cat === "keycap") return "鍵帽 (GMK / DCS)";
+  if (cat === "switch") return "軸體 (Switches)";
+  return "全部新品";
+}
+
 function updateCountsAndTrays() {
   const base = getVisibleBaseItems();
   const totalDisplay =
@@ -668,11 +680,17 @@ function updateCountsAndTrays() {
       ? state.totalStoredCount
       : base.length;
 
-  if (dom.statTotal) dom.statTotal.textContent = `${totalDisplay} 筆`;
+  const totalLabel = `${totalDisplay} 筆`;
+  if (dom.statTotal) dom.statTotal.textContent = totalLabel;
+  if (dom.statTotalCompact) dom.statTotalCompact.textContent = totalLabel;
   if (dom.countAll) dom.countAll.textContent = String(base.length);
   if (dom.countKit) dom.countKit.textContent = String(base.filter((i) => i.category === "kit").length);
   if (dom.countKeycap) dom.countKeycap.textContent = String(base.filter((i) => i.category === "keycap").length);
   if (dom.countSwitch) dom.countSwitch.textContent = String(base.filter((i) => i.category === "switch").length);
+
+  const currentTitle = sectionDisplayTitle(state.activeCategory);
+  if (dom.pageTitle) dom.pageTitle.textContent = currentTitle;
+  if (dom.toolbarTitle) dom.toolbarTitle.textContent = currentTitle;
 
   const showKitTray = state.activeCategory === "kit";
   dom.kitLayoutTray.classList.toggle("open", showKitTray);
@@ -941,6 +959,17 @@ function setGroupActive(buttons, predicate) {
   });
 }
 
+function syncCategoryNav(activeCategory) {
+  dom.categoryNavItems.forEach((btn) => {
+    const isAct = btn.dataset.category === activeCategory;
+    if (isAct) {
+      btn.setAttribute("aria-current", "page");
+    } else {
+      btn.removeAttribute("aria-current");
+    }
+  });
+}
+
 function resetAllFilters() {
   state.activeCategory = "all";
   state.activeLayout = "all";
@@ -951,11 +980,7 @@ function resetAllFilters() {
   dom.btnClearSearch.classList.add("hidden");
   dom.searchKbd.classList.remove("hidden");
 
-  dom.categoryTabs.forEach((btn) => {
-    const active = btn.dataset.category === "all";
-    btn.classList.toggle("active", active);
-    btn.setAttribute("aria-selected", String(active));
-  });
+  syncCategoryNav("all");
   setGroupActive(dom.sourceBtns, (btn) => btn.dataset.source === "all");
   setGroupActive(dom.layoutPills, (btn) => btn.dataset.layout === "all");
   setGroupActive(dom.keycapPills, (btn) => btn.dataset.keycapType === "all");
@@ -963,15 +988,9 @@ function resetAllFilters() {
   renderAll();
 }
 
-function activateCategoryTab(tab) {
-  const nextCat = tab.dataset.category;
+function activateCategory(nextCat) {
   state.activeCategory = nextCat;
-
-  dom.categoryTabs.forEach((btn) => {
-    const isAct = btn === tab;
-    btn.classList.toggle("active", isAct);
-    btn.setAttribute("aria-selected", String(isAct));
-  });
+  syncCategoryNav(nextCat);
 
   if (nextCat !== "kit") {
     state.activeLayout = "all";
@@ -985,23 +1004,38 @@ function activateCategoryTab(tab) {
 }
 
 function bindEvents() {
-  // 主分類 Tab 切換（支援滑鼠點擊與 WAI-ARIA 方向鍵／Home／End 切換）
-  const tabList = Array.from(dom.categoryTabs);
-  tabList.forEach((tab, index) => {
-    tab.addEventListener("click", () => activateCategoryTab(tab));
-    tab.addEventListener("keydown", (e) => {
-      let targetIndex = -1;
-      if (e.key === "ArrowRight") targetIndex = (index + 1) % tabList.length;
-      else if (e.key === "ArrowLeft") targetIndex = (index - 1 + tabList.length) % tabList.length;
-      else if (e.key === "Home") targetIndex = 0;
-      else if (e.key === "End") targetIndex = tabList.length - 1;
-      if (targetIndex !== -1) {
-        e.preventDefault();
-        tabList[targetIndex].focus();
-        activateCategoryTab(tabList[targetIndex]);
-      }
+  // 側邊欄與底部 Tab Bar 主分類導覽同步（含方向鍵／Home／End 鍵盤導覽）
+  dom.categoryNavItems.forEach((item) => {
+    item.addEventListener("click", () => {
+      activateCategory(item.dataset.category);
     });
   });
+
+  document.querySelectorAll(".sidebar-nav, .tabbar").forEach((navGroup) => {
+    const groupItems = Array.from(navGroup.querySelectorAll("[data-category]"));
+    groupItems.forEach((btn, index) => {
+      btn.addEventListener("keydown", (e) => {
+        let targetIndex = -1;
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") targetIndex = (index + 1) % groupItems.length;
+        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") targetIndex = (index - 1 + groupItems.length) % groupItems.length;
+        else if (e.key === "Home") targetIndex = 0;
+        else if (e.key === "End") targetIndex = groupItems.length - 1;
+        if (targetIndex !== -1) {
+          e.preventDefault();
+          groupItems[targetIndex].focus();
+          activateCategory(groupItems[targetIndex].dataset.category);
+        }
+      });
+    });
+  });
+
+  // macOS 寬版工具列：側邊欄顯示／隱藏切換（預設展開以保持可發現性）
+  if (dom.btnToggleSidebar && dom.appSplit) {
+    dom.btnToggleSidebar.addEventListener("click", () => {
+      const collapsed = dom.appSplit.classList.toggle("sidebar-collapsed");
+      dom.btnToggleSidebar.setAttribute("aria-expanded", String(!collapsed));
+    });
+  }
 
   // 套件配列二級篩選膠囊
   dom.layoutPills.forEach((pill) => {
