@@ -217,15 +217,19 @@ let fbCtx = null; // { db, fsMod }
 // 3. DOM 參照
 // ============================================================================
 const dom = {
-  appSplit: document.getElementById("app-split"),
-  btnToggleSidebar: document.getElementById("btn-toggle-sidebar"),
   pageTitle: document.getElementById("page-title"),
-  toolbarTitle: document.getElementById("toolbar-title"),
   statTotal: document.getElementById("stat-total"),
-  statTotalCompact: document.getElementById("stat-total-compact"),
   statMode: document.getElementById("stat-mode"),
   demoBanner: document.getElementById("demo-banner"),
   demoBannerText: document.getElementById("demo-banner-text"),
+
+  heroSpotlight: document.getElementById("hero-spotlight"),
+  heroSpotlightContent: document.getElementById("hero-spotlight-content"),
+  editorialDuo: document.getElementById("editorial-duo"),
+  editorialDuoGrid: document.getElementById("editorial-duo-grid"),
+
+  btnForumMenu: document.getElementById("btn-forum-menu"),
+  forumMenuPopover: document.getElementById("forum-menu-popover"),
 
   categoryNavItems: document.querySelectorAll("[data-category]"),
   sourceBtns: document.querySelectorAll(".segment-btn"),
@@ -666,11 +670,11 @@ function getFilteredItems() {
     .sort((a, b) => toDateObject(b.published_at).getTime() - toDateObject(a.published_at).getTime());
 }
 
-function sectionDisplayTitle(cat) {
-  if (cat === "kit") return "套件 (Kits)";
-  if (cat === "keycap") return "鍵帽 (GMK / DCS)";
-  if (cat === "switch") return "軸體 (Switches)";
-  return "全部新品";
+function sectionDisplayTitle(cat, isShowcaseMode = false) {
+  if (cat === "kit") return "探索客製化套件";
+  if (cat === "keycap") return "探索 GMK / DCS 鍵帽";
+  if (cat === "switch") return "探索機械軸體";
+  return isShowcaseMode ? "探索更多新品" : "探索全部新品";
 }
 
 function updateCountsAndTrays() {
@@ -682,15 +686,10 @@ function updateCountsAndTrays() {
 
   const totalLabel = `${totalDisplay} 筆`;
   if (dom.statTotal) dom.statTotal.textContent = totalLabel;
-  if (dom.statTotalCompact) dom.statTotalCompact.textContent = totalLabel;
   if (dom.countAll) dom.countAll.textContent = String(base.length);
   if (dom.countKit) dom.countKit.textContent = String(base.filter((i) => i.category === "kit").length);
   if (dom.countKeycap) dom.countKeycap.textContent = String(base.filter((i) => i.category === "keycap").length);
   if (dom.countSwitch) dom.countSwitch.textContent = String(base.filter((i) => i.category === "switch").length);
-
-  const currentTitle = sectionDisplayTitle(state.activeCategory);
-  if (dom.pageTitle) dom.pageTitle.textContent = currentTitle;
-  if (dom.toolbarTitle) dom.toolbarTitle.textContent = currentTitle;
 
   const showKitTray = state.activeCategory === "kit";
   dom.kitLayoutTray.classList.toggle("open", showKitTray);
@@ -712,8 +711,8 @@ function buildPlaceholderHtml(item) {
         : "MECHANICAL SWITCH";
   return `
     <div class="card-placeholder">
-      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" stroke="currentColor" stroke-width="1.4" />
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="2.5" y="4.5" width="19" height="15" rx="3" stroke="currentColor" stroke-width="1.4" />
         <rect x="6" y="7.5" width="12" height="8" rx="1.5" stroke="currentColor" stroke-width="1.2" opacity="0.65" />
       </svg>
       <span>${escapeHtml(label)}</span>
@@ -721,31 +720,135 @@ function buildPlaceholderHtml(item) {
   `;
 }
 
-function buildCardHtml(item) {
-  const sourceClass = item.source === "zFrontier" ? "source-zfrontier" : "source-geekhack";
-  const catClass =
-    item.category === "kit"
-      ? "tag-cat-kit"
-      : item.category === "keycap"
-        ? "tag-cat-keycap"
-        : "tag-cat-switch";
-
-  let subTagHtml = "";
-  if (item.category === "kit" && item.layout) {
-    subTagHtml = `<span class="tag tag-sub">${escapeHtml(item.layout)}</span>`;
-  } else if (item.category === "keycap" && item.keycap_type) {
-    const subLabel =
-      item.keycap_subtag && !item.keycap_subtag.includes(item.keycap_type)
-        ? `${item.keycap_type} · ${item.keycap_subtag}`
-        : item.keycap_type;
-    subTagHtml = `<span class="tag tag-sub">${escapeHtml(subLabel)}</span>`;
+function getItemSpecSubLabel(item) {
+  if (item.category === "kit" && item.layout) return item.layout;
+  if (item.category === "keycap" && item.keycap_type) {
+    return item.keycap_subtag && !item.keycap_subtag.includes(item.keycap_type)
+      ? `${item.keycap_type} · ${item.keycap_subtag}`
+      : item.keycap_type;
   }
+  return "";
+}
 
+function getCategoryTagClass(cat) {
+  if (cat === "kit") return "g-tag-kit";
+  if (cat === "keycap") return "g-tag-keycap";
+  return "g-tag-switch";
+}
+
+function buildHeroSpotlightHtml(item) {
+  const sourceBadgeClass = item.source === "zFrontier" ? "g-badge-green" : "g-badge-blue";
+  const specLabel = getItemSpecSubLabel(item);
   const safeThumb = sanitizeThumbnailUrl(item.thumbnail);
   const safeUrl = sanitizeHttpUrl(item.url);
 
   const mediaContent = safeThumb
-    ? `<img class="card-thumb" src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback-label="${escapeHtml(item.layout || item.keycap_type || item.category.toUpperCase())}" />`
+    ? `<img class="card-thumb" src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title)}" loading="eager" decoding="async" referrerpolicy="no-referrer" data-fallback-label="${escapeHtml(specLabel || item.category.toUpperCase())}" />`
+    : buildPlaceholderHtml(item);
+
+  const primaryCta = safeUrl
+    ? `<a class="g-btn g-btn-dark" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">
+         <span>前往原帖閱讀</span>
+         <span aria-hidden="true">↗</span>
+       </a>`
+    : "";
+
+  return `
+    <article class="hero-card" data-id="${escapeHtml(item.id)}">
+      <div class="hero-media">
+        ${mediaContent}
+        <div class="hero-media-badges">
+          <span class="g-badge g-badge-surface">最新焦點</span>
+          <span class="g-badge ${sourceBadgeClass}">${escapeHtml(item.source)}</span>
+        </div>
+      </div>
+
+      <div class="hero-copy">
+        <div class="hero-eyebrow-row">
+          <span class="g-tag ${getCategoryTagClass(item.category)}">${categoryDisplayName(item.category)}</span>
+          ${specLabel ? `<span class="g-tag g-tag-sub mono">${escapeHtml(specLabel)}</span>` : ""}
+          <time class="hero-time mono" datetime="${toDateObject(item.published_at).toISOString()}" title="文章原始發帖時間">
+            ${formatDateTime(item.published_at)}
+          </time>
+        </div>
+
+        <h2 class="g-headline-lg hero-title">
+          ${safeUrl
+            ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title)}</a>`
+            : `<span>${escapeHtml(item.title)}</span>`}
+        </h2>
+
+        <p class="g-body-lg hero-summary">
+          ${escapeHtml(item.summary || "點擊前往原帖查看完整實拍圖片、規格細節、團購價格與預計發貨時程。")}
+        </p>
+
+        <div class="hero-actions">
+          ${primaryCta}
+          <a class="g-btn g-btn-outlined" href="#catalog-section">瀏覽所有情報</a>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function buildDuoCardHtml(item) {
+  const sourceBadgeClass = item.source === "zFrontier" ? "g-badge-green" : "g-badge-blue";
+  const specLabel = getItemSpecSubLabel(item);
+  const safeThumb = sanitizeThumbnailUrl(item.thumbnail);
+  const safeUrl = sanitizeHttpUrl(item.url);
+
+  const mediaContent = safeThumb
+    ? `<img class="card-thumb" src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback-label="${escapeHtml(specLabel || item.category.toUpperCase())}" />`
+    : buildPlaceholderHtml(item);
+
+  return `
+    <article class="duo-card" data-id="${escapeHtml(item.id)}">
+      <div class="duo-media">
+        ${mediaContent}
+        <span class="g-badge tile-badge ${sourceBadgeClass}">${escapeHtml(item.source)}</span>
+      </div>
+      <div class="duo-body">
+        <div class="card-meta-row">
+          <div class="card-tags">
+            <span class="g-tag ${getCategoryTagClass(item.category)}">${categoryDisplayName(item.category)}</span>
+            ${specLabel ? `<span class="g-tag g-tag-sub mono">${escapeHtml(specLabel)}</span>` : ""}
+          </div>
+          <time class="card-time mono" datetime="${toDateObject(item.published_at).toISOString()}" title="文章原始發帖時間">
+            ${formatDateTime(item.published_at)}
+          </time>
+        </div>
+
+        <h3 class="g-headline-sm duo-title">
+          ${safeUrl
+            ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title)}</a>`
+            : `<span>${escapeHtml(item.title)}</span>`}
+        </h3>
+
+        <p class="g-body-md duo-summary">
+          ${escapeHtml(item.summary || "點擊前往原帖查看完整實拍圖片、團購價格與發貨時程。")}
+        </p>
+
+        ${safeUrl
+          ? `<div class="duo-footer">
+               <a class="g-text-link" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">
+                 <span>查看原帖</span>
+                 <span class="chevron" aria-hidden="true">›</span>
+               </a>
+             </div>`
+          : ""}
+      </div>
+    </article>
+  `;
+}
+
+function buildCardHtml(item) {
+  const sourceBadgeClass = item.source === "zFrontier" ? "g-badge-green" : "g-badge-blue";
+  const specLabel = getItemSpecSubLabel(item);
+  const safeThumb = sanitizeThumbnailUrl(item.thumbnail);
+  const safeUrl = sanitizeHttpUrl(item.url);
+
+  const mediaContent = safeThumb
+    ? `<img class="card-thumb" src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback-label="${escapeHtml(specLabel || item.category.toUpperCase())}" />`
     : buildPlaceholderHtml(item);
 
   const titleInnerHtml = safeUrl
@@ -754,15 +857,13 @@ function buildCardHtml(item) {
 
   const footerLinkHtml = safeUrl
     ? `<a
-        class="card-link-btn"
+        class="g-text-link card-cta-link"
         href="${escapeHtml(safeUrl)}"
         target="_blank"
         rel="noopener noreferrer"
       >
         <span>查看原帖</span>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M7 17L17 7M17 7H9M17 7v8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
+        <span class="chevron" aria-hidden="true">›</span>
       </a>`
     : "";
 
@@ -770,16 +871,16 @@ function buildCardHtml(item) {
     <article class="news-card" data-id="${escapeHtml(item.id)}">
       <div class="card-media">
         ${mediaContent}
-        <span class="source-badge ${sourceClass}">${escapeHtml(item.source)}</span>
+        <span class="g-badge tile-badge ${sourceBadgeClass}">${escapeHtml(item.source)}</span>
       </div>
 
       <div class="card-body">
         <div class="card-meta-row">
           <div class="card-tags">
-            <span class="tag ${catClass}">${categoryDisplayName(item.category)}</span>
-            ${subTagHtml}
+            <span class="g-tag ${getCategoryTagClass(item.category)}">${categoryDisplayName(item.category)}</span>
+            ${specLabel ? `<span class="g-tag g-tag-sub mono">${escapeHtml(specLabel)}</span>` : ""}
           </div>
-          <time class="card-time" datetime="${toDateObject(item.published_at).toISOString()}" title="文章原始發帖時間">
+          <time class="card-time mono" datetime="${toDateObject(item.published_at).toISOString()}" title="文章原始發帖時間">
             ${formatDateTime(item.published_at)}
           </time>
         </div>
@@ -798,6 +899,22 @@ function buildCardHtml(item) {
 
 function renderSkeletons(count = 6) {
   dom.emptyState.classList.add("hidden");
+  if (dom.heroSpotlight && dom.heroSpotlightContent) {
+    dom.heroSpotlight.classList.remove("hidden");
+    dom.heroSpotlightContent.innerHTML = `
+      <div class="hero-card hero-card-skeleton" aria-hidden="true">
+        <div class="skeleton-media hero-skel-media"></div>
+        <div class="skeleton-body">
+          <div class="skeleton-line w-40"></div>
+          <div class="skeleton-line w-85"></div>
+          <div class="skeleton-line w-100"></div>
+          <div class="skeleton-line w-70"></div>
+        </div>
+      </div>
+    `;
+  }
+  if (dom.editorialDuo) dom.editorialDuo.classList.add("hidden");
+
   dom.newsGrid.innerHTML = Array.from({ length: count })
     .map(
       () => `
@@ -887,42 +1004,9 @@ function updateForumSearchUI(matchCount) {
   dom.labelSearchBoth.textContent = `Google 同時搜兩站「${displayQuery}」`;
 }
 
-function renderAll() {
-  updateCountsAndTrays();
-  const filtered = getFilteredItems();
-
-  const hasFilters =
-    state.activeCategory !== "all" ||
-    state.activeLayout !== "all" ||
-    state.activeKeycapType !== "all" ||
-    state.activeSource !== "all" ||
-    state.searchQuery.trim() !== "";
-
-  dom.btnResetFilters.classList.toggle("hidden", !hasFilters);
-  dom.resultsCount.textContent =
-    !hasFilters && typeof state.totalStoredCount === "number" && state.totalStoredCount > filtered.length
-      ? `顯示最新 ${filtered.length} 筆情報`
-      : `顯示 ${filtered.length} 筆情報`;
-
-  if (filtered.length === 0) {
-    dom.newsGrid.innerHTML = "";
-    dom.emptyState.classList.remove("hidden");
-    dom.emptyTitle.textContent = "目前載入的最新情報中找不到符合項目";
-    dom.emptyDesc.textContent = fbCtx && !getScopeCursorState(getScopeKey(getActiveFilterSnapshot())).exhausted
-      ? "可點擊下方「載入更多」往更早的資料庫紀錄中搜尋，或直接前往原論壇檢索。"
-      : "請嘗試切換分類、清除篩選，或使用下方按鈕直接前往原論壇搜尋。";
-    updateLoadMoreUI();
-    updateForumSearchUI(0);
-    return;
-  }
-
-  dom.emptyState.classList.add("hidden");
-  dom.newsGrid.innerHTML = filtered.map(buildCardHtml).join("");
-  updateLoadMoreUI();
-  updateForumSearchUI(filtered.length);
-
-  // 圖片載入失敗時重試一次，確認無效才切換為佔位圖
-  dom.newsGrid.querySelectorAll("img.card-thumb").forEach((img) => {
+function attachImageFallbacks(container) {
+  if (!container) return;
+  container.querySelectorAll("img.card-thumb").forEach((img) => {
     img.addEventListener("error", () => {
       if (!img.isConnected) return;
       if (!img.dataset.retried) {
@@ -937,8 +1021,8 @@ function renderAll() {
       const wrapper = document.createElement("div");
       wrapper.className = "card-placeholder";
       wrapper.innerHTML = `
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" stroke="currentColor" stroke-width="1.4" />
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2.5" y="4.5" width="19" height="15" rx="3" stroke="currentColor" stroke-width="1.4" />
           <rect x="6" y="7.5" width="12" height="8" rx="1.5" stroke="currentColor" stroke-width="1.2" opacity="0.65" />
         </svg>
         <span>${escapeHtml(label)}</span>
@@ -946,6 +1030,81 @@ function renderAll() {
       img.replaceWith(wrapper);
     });
   });
+}
+
+function renderAll() {
+  updateCountsAndTrays();
+  const filtered = getFilteredItems();
+
+  const hasFilters =
+    state.activeCategory !== "all" ||
+    state.activeLayout !== "all" ||
+    state.activeKeycapType !== "all" ||
+    state.activeSource !== "all" ||
+    state.searchQuery.trim() !== "";
+
+  const showShowcase = !hasFilters && filtered.length > 0;
+  const showDuo = showShowcase && filtered.length >= 3;
+
+  if (dom.pageTitle) {
+    dom.pageTitle.textContent = state.searchQuery.trim()
+      ? `搜尋「${state.searchQuery.trim().slice(0, 20)}」`
+      : sectionDisplayTitle(state.activeCategory, showShowcase);
+  }
+
+  dom.btnResetFilters.classList.toggle("hidden", !hasFilters);
+  dom.resultsCount.textContent =
+    !hasFilters && typeof state.totalStoredCount === "number" && state.totalStoredCount > filtered.length
+      ? `共顯示最新 ${filtered.length} 筆情報`
+      : `共 ${filtered.length} 筆情報`;
+
+  // Act 1 & Act 2：預設無篩選時展現 Google Store Pixel 11 風格焦點展示區
+  if (dom.heroSpotlight && dom.heroSpotlightContent) {
+    if (showShowcase) {
+      dom.heroSpotlight.classList.remove("hidden");
+      dom.heroSpotlightContent.innerHTML = buildHeroSpotlightHtml(filtered[0]);
+      attachImageFallbacks(dom.heroSpotlightContent);
+    } else {
+      dom.heroSpotlight.classList.add("hidden");
+      dom.heroSpotlightContent.innerHTML = "";
+    }
+  }
+
+  if (dom.editorialDuo && dom.editorialDuoGrid) {
+    if (showDuo) {
+      dom.editorialDuo.classList.remove("hidden");
+      dom.editorialDuoGrid.innerHTML = filtered.slice(1, 3).map(buildDuoCardHtml).join("");
+      attachImageFallbacks(dom.editorialDuoGrid);
+    } else {
+      dom.editorialDuo.classList.add("hidden");
+      dom.editorialDuoGrid.innerHTML = "";
+    }
+  }
+
+  if (filtered.length === 0) {
+    dom.newsGrid.innerHTML = "";
+    dom.emptyState.classList.remove("hidden");
+    dom.emptyTitle.textContent = "目前載入的最新情報中找不到符合項目";
+    dom.emptyDesc.textContent = fbCtx && !getScopeCursorState(getScopeKey(getActiveFilterSnapshot())).exhausted
+      ? "可點擊下方「載入更多」往更早的資料庫紀錄中搜尋，或直接前往原論壇檢索。"
+      : "請嘗試切換分類、清除篩選，或使用下方按鈕直接前往原論壇搜尋。";
+    updateLoadMoreUI();
+    updateForumSearchUI(0);
+    return;
+  }
+
+  // Act 3：目錄網格（預設展示模式扣除已呈現於 Hero 與 Duo 的前 3 筆，零重複）
+  const catalogItems = showDuo
+    ? filtered.slice(3)
+    : showShowcase && filtered.length > 1
+      ? filtered.slice(1)
+      : filtered;
+
+  dom.emptyState.classList.add("hidden");
+  dom.newsGrid.innerHTML = catalogItems.map(buildCardHtml).join("");
+  updateLoadMoreUI();
+  updateForumSearchUI(filtered.length);
+  attachImageFallbacks(dom.newsGrid);
 }
 
 // ============================================================================
@@ -962,6 +1121,7 @@ function setGroupActive(buttons, predicate) {
 function syncCategoryNav(activeCategory) {
   dom.categoryNavItems.forEach((btn) => {
     const isAct = btn.dataset.category === activeCategory;
+    btn.classList.toggle("active", isAct);
     if (isAct) {
       btn.setAttribute("aria-current", "page");
     } else {
@@ -992,6 +1152,11 @@ function activateCategory(nextCat) {
   state.activeCategory = nextCat;
   syncCategoryNav(nextCat);
 
+  if (dom.forumMenuPopover && dom.btnForumMenu) {
+    dom.forumMenuPopover.classList.add("hidden");
+    dom.btnForumMenu.setAttribute("aria-expanded", "false");
+  }
+
   if (nextCat !== "kit") {
     state.activeLayout = "all";
     setGroupActive(dom.layoutPills, (p) => p.dataset.layout === "all");
@@ -1001,23 +1166,28 @@ function activateCategory(nextCat) {
     setGroupActive(dom.keycapPills, (p) => p.dataset.keycapType === "all");
   }
   renderAll();
+
+  if (window.scrollY > 140) {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+  }
 }
 
 function bindEvents() {
-  // 側邊欄與底部 Tab Bar 主分類導覽同步（含方向鍵／Home／End 鍵盤導覽）
+  // 頂部懸浮導覽列與行動分類列同步（含方向鍵／Home／End 鍵盤導覽）
   dom.categoryNavItems.forEach((item) => {
     item.addEventListener("click", () => {
       activateCategory(item.dataset.category);
     });
   });
 
-  document.querySelectorAll(".sidebar-nav, .tabbar").forEach((navGroup) => {
+  document.querySelectorAll(".gstore-cat-nav, .mobile-cat-strip").forEach((navGroup) => {
     const groupItems = Array.from(navGroup.querySelectorAll("[data-category]"));
     groupItems.forEach((btn, index) => {
       btn.addEventListener("keydown", (e) => {
         let targetIndex = -1;
-        if (e.key === "ArrowRight" || e.key === "ArrowDown") targetIndex = (index + 1) % groupItems.length;
-        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") targetIndex = (index - 1 + groupItems.length) % groupItems.length;
+        if (e.key === "ArrowRight") targetIndex = (index + 1) % groupItems.length;
+        else if (e.key === "ArrowLeft") targetIndex = (index - 1 + groupItems.length) % groupItems.length;
         else if (e.key === "Home") targetIndex = 0;
         else if (e.key === "End") targetIndex = groupItems.length - 1;
         if (targetIndex !== -1) {
@@ -1029,11 +1199,34 @@ function bindEvents() {
     });
   });
 
-  // macOS 寬版工具列：側邊欄顯示／隱藏切換（預設展開以保持可發現性）
-  if (dom.btnToggleSidebar && dom.appSplit) {
-    dom.btnToggleSidebar.addEventListener("click", () => {
-      const collapsed = dom.appSplit.classList.toggle("sidebar-collapsed");
-      dom.btnToggleSidebar.setAttribute("aria-expanded", String(!collapsed));
+  // Google Store 風格「來源」懸浮選單（支援點擊外部與 Escape 關閉）
+  if (dom.btnForumMenu && dom.forumMenuPopover) {
+    const setMenuOpen = (open) => {
+      dom.forumMenuPopover.classList.toggle("hidden", !open);
+      dom.btnForumMenu.setAttribute("aria-expanded", String(open));
+    };
+
+    dom.btnForumMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const isOpen = dom.btnForumMenu.getAttribute("aria-expanded") === "true";
+      setMenuOpen(!isOpen);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (
+        !dom.forumMenuPopover.classList.contains("hidden") &&
+        !dom.forumMenuPopover.contains(e.target) &&
+        !dom.btnForumMenu.contains(e.target)
+      ) {
+        setMenuOpen(false);
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !dom.forumMenuPopover.classList.contains("hidden")) {
+        setMenuOpen(false);
+        dom.btnForumMenu.focus();
+      }
     });
   }
 
@@ -1110,13 +1303,17 @@ function bindEvents() {
   dom.btnEmptyReset.addEventListener("click", resetAllFilters);
   dom.btnLoadMore.addEventListener("click", loadMoreForActiveScope);
 
-  // 畫面側邊：回到最上方浮動按鈕（捲動超過 260px 時顯示，尊重 reduced-motion）
+  // 懸浮膠囊列捲動陰影強化與回到頂部浮動按鈕
+  const gstoreNav = document.getElementById("gstore-nav");
+  const syncScrollChrome = () => {
+    const y = window.scrollY;
+    if (gstoreNav) gstoreNav.classList.toggle("is-scrolled", y > 12);
+    if (dom.btnBackToTop) dom.btnBackToTop.classList.toggle("visible", y > 260);
+  };
+  window.addEventListener("scroll", syncScrollChrome, { passive: true });
+  syncScrollChrome();
+
   if (dom.btnBackToTop) {
-    const syncBackToTop = () => {
-      dom.btnBackToTop.classList.toggle("visible", window.scrollY > 260);
-    };
-    window.addEventListener("scroll", syncBackToTop, { passive: true });
-    syncBackToTop();
     dom.btnBackToTop.addEventListener("click", () => {
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });

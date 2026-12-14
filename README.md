@@ -13,7 +13,7 @@
 ```text
 /
 ├── index.html                  # 主頁面（純淨唯讀檢索 UI、分類 Tab、套件配列動態篩選、CSP 防護）
-├── styles.css                  # Apple HIG / Liquid Glass 亮色雙層設計系統（macOS 側邊欄 / iOS 底部 Tab Bar）
+├── styles.css                  # Google Store / Pixel 展示頁風格設計系統（懸浮膠囊列、分段柔色焦點與無框目錄網格）
 ├── app.js                      # 前端核心邏輯（僅載入 Firestore 唯讀模組、XSS / URL 協定過濾、即時檢索）
 ├── firebase-config.js          # Firebase 公開唯讀專案設定
 ├── firestore.rules             # Cloud Firestore 嚴格唯讀安全性規則
