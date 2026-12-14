@@ -213,6 +213,17 @@ const state = {
 
 let fbCtx = null; // { db, fsMod }
 
+// 效能快取池：重用已建立與解碼之卡片 DOM，避免切換分類／配列時重建圖片造成閃爍與卡頓
+const cardNodeCache = new Map();       // item.id -> <article class="news-card">
+const preloadedThumbUrls = new Set();  // 已背景暖機的縮圖 URL
+const autoPrefetchedScopes = new Set(); // 每個篩選條件最多自動捲動預載 1 次（防額度濫用）
+let renderedHeroId = "";
+let renderedDuoKey = "";
+let preloadQueue = [];
+let preloadActiveCount = 0;
+const PRELOAD_CONCURRENCY = 4;
+const EAGER_CARD_COUNT = 9;
+
 // ============================================================================
 // 3. DOM 參照
 // ============================================================================
@@ -437,6 +448,7 @@ async function initFirestoreFeed() {
       snapshot.docs.length >= FEED_FETCH_LIMIT &&
       (state.totalStoredCount === null || state.totalStoredCount > snapshot.docs.length);
     state.scopeCursors.clear();
+    clearRenderCaches();
 
     state.items = snapshot.docs.map(mapDocToItem);
 
@@ -623,8 +635,16 @@ async function loadMoreForActiveScope() {
   }
 }
 
+function clearRenderCaches() {
+  cardNodeCache.clear();
+  autoPrefetchedScopes.clear();
+  renderedHeroId = "";
+  renderedDuoKey = "";
+}
+
 function activateFallbackMode(reason) {
   fbCtx = null;
+  clearRenderCaches();
   state.totalStoredCount = null;
   state.initialLastDocSnap = null;
   state.dbHasMoreAfterInitial = false;
@@ -743,7 +763,7 @@ function buildHeroSpotlightHtml(item) {
   const safeUrl = sanitizeHttpUrl(item.url);
 
   const mediaContent = safeThumb
-    ? `<img class="card-thumb" src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title)}" loading="eager" decoding="async" referrerpolicy="no-referrer" data-fallback-label="${escapeHtml(specLabel || item.category.toUpperCase())}" />`
+    ? `<img class="card-thumb" src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title)}" width="800" height="500" loading="eager" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" data-fallback-label="${escapeHtml(specLabel || item.category.toUpperCase())}" />`
     : buildPlaceholderHtml(item);
 
   const primaryCta = safeUrl
@@ -798,7 +818,7 @@ function buildDuoCardHtml(item) {
   const safeUrl = sanitizeHttpUrl(item.url);
 
   const mediaContent = safeThumb
-    ? `<img class="card-thumb" src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback-label="${escapeHtml(specLabel || item.category.toUpperCase())}" />`
+    ? `<img class="card-thumb" src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title)}" width="640" height="400" loading="eager" decoding="async" referrerpolicy="no-referrer" data-fallback-label="${escapeHtml(specLabel || item.category.toUpperCase())}" />`
     : buildPlaceholderHtml(item);
 
   return `
@@ -841,14 +861,15 @@ function buildDuoCardHtml(item) {
   `;
 }
 
-function buildCardHtml(item) {
+function buildCardHtml(item, isEager = false) {
   const sourceBadgeClass = item.source === "zFrontier" ? "g-badge-green" : "g-badge-blue";
   const specLabel = getItemSpecSubLabel(item);
   const safeThumb = sanitizeThumbnailUrl(item.thumbnail);
   const safeUrl = sanitizeHttpUrl(item.url);
 
+  const loadingAttr = isEager ? "eager" : "lazy";
   const mediaContent = safeThumb
-    ? `<img class="card-thumb" src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback-label="${escapeHtml(specLabel || item.category.toUpperCase())}" />`
+    ? `<img class="card-thumb" src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title)}" width="640" height="400" loading="${loadingAttr}" decoding="async" referrerpolicy="no-referrer" data-fallback-label="${escapeHtml(specLabel || item.category.toUpperCase())}" />`
     : buildPlaceholderHtml(item);
 
   const titleInnerHtml = safeUrl
@@ -895,6 +916,76 @@ function buildCardHtml(item) {
       </div>
     </article>
   `;
+}
+
+function getOrCreateCardNode(item, isEager = false) {
+  let node = cardNodeCache.get(item.id);
+  if (node) {
+    if (isEager) {
+      const img = node.querySelector("img.card-thumb");
+      if (img && img.getAttribute("loading") === "lazy") {
+        img.setAttribute("loading", "eager");
+      }
+    }
+    return node;
+  }
+
+  const tpl = document.createElement("template");
+  tpl.innerHTML = buildCardHtml(item, isEager).trim();
+  node = tpl.content.firstElementChild;
+  attachImageFallbacks(node);
+  cardNodeCache.set(item.id, node);
+  return node;
+}
+
+/**
+ * 背景閒置時段分批暖機縮圖（同採 no-referrer 共用瀏覽器快取，向下捲動時可即刻呈現）
+ */
+function pumpPreloadQueue() {
+  while (preloadActiveCount < PRELOAD_CONCURRENCY && preloadQueue.length > 0) {
+    const url = preloadQueue.shift();
+    if (!url || preloadedThumbUrls.has(url)) continue;
+    preloadedThumbUrls.add(url);
+    preloadActiveCount += 1;
+
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    img.decoding = "async";
+    const done = () => {
+      preloadActiveCount = Math.max(0, preloadActiveCount - 1);
+      pumpPreloadQueue();
+    };
+    img.onload = () => {
+      if (typeof img.decode === "function") {
+        img.decode().catch(() => {}).finally(done);
+      } else {
+        done();
+      }
+    };
+    img.onerror = done;
+    img.src = url;
+  }
+}
+
+function scheduleImagePreload(items) {
+  if (!Array.isArray(items) || items.length === 0) return;
+  const freshUrls = [];
+  for (const item of items) {
+    const safeUrl = sanitizeThumbnailUrl(item.thumbnail);
+    if (safeUrl && !preloadedThumbUrls.has(safeUrl)) {
+      freshUrls.push(safeUrl);
+    }
+    if (freshUrls.length >= 36) break;
+  }
+  if (freshUrls.length === 0) return;
+
+  preloadQueue.push(...freshUrls);
+  const start = () => pumpPreloadQueue();
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(start, { timeout: 900 });
+  } else {
+    window.setTimeout(start, 180);
+  }
 }
 
 function renderSkeletons(count = 6) {
@@ -1007,6 +1098,8 @@ function updateForumSearchUI(matchCount) {
 function attachImageFallbacks(container) {
   if (!container) return;
   container.querySelectorAll("img.card-thumb").forEach((img) => {
+    if (img.dataset.fallbackBound) return;
+    img.dataset.fallbackBound = "1";
     img.addEventListener("error", () => {
       if (!img.isConnected) return;
       if (!img.dataset.retried) {
@@ -1058,31 +1151,36 @@ function renderAll() {
       ? `共顯示最新 ${filtered.length} 筆情報`
       : `共 ${filtered.length} 筆情報`;
 
-  // Act 1 & Act 2：預設無篩選時展現 Google Store Pixel 11 風格焦點展示區
+  // Act 1 & Act 2：比對快取鍵，內容未變時不重建 DOM 與圖片
   if (dom.heroSpotlight && dom.heroSpotlightContent) {
     if (showShowcase) {
       dom.heroSpotlight.classList.remove("hidden");
-      dom.heroSpotlightContent.innerHTML = buildHeroSpotlightHtml(filtered[0]);
-      attachImageFallbacks(dom.heroSpotlightContent);
+      if (renderedHeroId !== filtered[0].id) {
+        renderedHeroId = filtered[0].id;
+        dom.heroSpotlightContent.innerHTML = buildHeroSpotlightHtml(filtered[0]);
+        attachImageFallbacks(dom.heroSpotlightContent);
+      }
     } else {
       dom.heroSpotlight.classList.add("hidden");
-      dom.heroSpotlightContent.innerHTML = "";
     }
   }
 
   if (dom.editorialDuo && dom.editorialDuoGrid) {
     if (showDuo) {
       dom.editorialDuo.classList.remove("hidden");
-      dom.editorialDuoGrid.innerHTML = filtered.slice(1, 3).map(buildDuoCardHtml).join("");
-      attachImageFallbacks(dom.editorialDuoGrid);
+      const nextDuoKey = `${filtered[1].id}|${filtered[2].id}`;
+      if (renderedDuoKey !== nextDuoKey) {
+        renderedDuoKey = nextDuoKey;
+        dom.editorialDuoGrid.innerHTML = filtered.slice(1, 3).map(buildDuoCardHtml).join("");
+        attachImageFallbacks(dom.editorialDuoGrid);
+      }
     } else {
       dom.editorialDuo.classList.add("hidden");
-      dom.editorialDuoGrid.innerHTML = "";
     }
   }
 
   if (filtered.length === 0) {
-    dom.newsGrid.innerHTML = "";
+    dom.newsGrid.replaceChildren();
     dom.emptyState.classList.remove("hidden");
     dom.emptyTitle.textContent = "目前載入的最新情報中找不到符合項目";
     dom.emptyDesc.textContent = fbCtx && !getScopeCursorState(getScopeKey(getActiveFilterSnapshot())).exhausted
@@ -1093,7 +1191,7 @@ function renderAll() {
     return;
   }
 
-  // Act 3：目錄網格（預設展示模式扣除已呈現於 Hero 與 Duo 的前 3 筆，零重複）
+  // Act 3：目錄網格採 DOM 快取池重用，切換配列／分類零重新解碼閃爍
   const catalogItems = showDuo
     ? filtered.slice(3)
     : showShowcase && filtered.length > 1
@@ -1101,10 +1199,17 @@ function renderAll() {
       : filtered;
 
   dom.emptyState.classList.add("hidden");
-  dom.newsGrid.innerHTML = catalogItems.map(buildCardHtml).join("");
+  const frag = document.createDocumentFragment();
+  catalogItems.forEach((item, index) => {
+    frag.appendChild(getOrCreateCardNode(item, index < EAGER_CARD_COUNT));
+  });
+  dom.newsGrid.replaceChildren(frag);
+
   updateLoadMoreUI();
   updateForumSearchUI(filtered.length);
-  attachImageFallbacks(dom.newsGrid);
+
+  // 背景閒置暖機剩餘縮圖，避免捲動時才開始下載
+  scheduleImagePreload(catalogItems);
 }
 
 // ============================================================================
@@ -1168,8 +1273,7 @@ function activateCategory(nextCat) {
   renderAll();
 
   if (window.scrollY > 140) {
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+    window.scrollTo(0, 0);
   }
 }
 
@@ -1303,15 +1407,43 @@ function bindEvents() {
   dom.btnEmptyReset.addEventListener("click", resetAllFilters);
   dom.btnLoadMore.addEventListener("click", loadMoreForActiveScope);
 
-  // 懸浮膠囊列捲動陰影強化與回到頂部浮動按鈕
+  // 懸浮膠囊列捲動陰影強化與回到頂部浮動按鈕（僅在狀態變更時才觸碰 DOM）
   const gstoreNav = document.getElementById("gstore-nav");
+  let lastScrolled = null;
+  let lastBackToTop = null;
   const syncScrollChrome = () => {
     const y = window.scrollY;
-    if (gstoreNav) gstoreNav.classList.toggle("is-scrolled", y > 12);
-    if (dom.btnBackToTop) dom.btnBackToTop.classList.toggle("visible", y > 260);
+    const nextScrolled = y > 12;
+    const nextBackToTop = y > 260;
+    if (gstoreNav && nextScrolled !== lastScrolled) {
+      lastScrolled = nextScrolled;
+      gstoreNav.classList.toggle("is-scrolled", nextScrolled);
+    }
+    if (dom.btnBackToTop && nextBackToTop !== lastBackToTop) {
+      lastBackToTop = nextBackToTop;
+      dom.btnBackToTop.classList.toggle("visible", nextBackToTop);
+    }
   };
   window.addEventListener("scroll", syncScrollChrome, { passive: true });
   syncScrollChrome();
+
+  // 接近底部 750px 時於背景自動預載下一批（每個篩選範圍上限 1 次，兼顧零等待與資料庫額度保護）
+  if (typeof window.IntersectionObserver === "function" && dom.loadMoreWrap) {
+    const prefetchObserver = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        if (!fbCtx || state.isLoadingMore || window.scrollY < 240) return;
+        const filters = getActiveFilterSnapshot();
+        const scopeKey = getScopeKey(filters);
+        const cursorState = getScopeCursorState(scopeKey);
+        if (cursorState.exhausted || autoPrefetchedScopes.has(scopeKey)) return;
+        autoPrefetchedScopes.add(scopeKey);
+        loadMoreForActiveScope();
+      },
+      { rootMargin: "750px 0px" }
+    );
+    prefetchObserver.observe(dom.loadMoreWrap);
+  }
 
   if (dom.btnBackToTop) {
     dom.btnBackToTop.addEventListener("click", () => {

@@ -231,19 +231,19 @@ button {
   margin: 0 auto;
   padding: 10px 14px 10px 22px;
   border-radius: var(--radius-pill);
-  background: var(--nav-glass-bg);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
-  backdrop-filter: blur(20px) saturate(140%);
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   box-shadow: var(--nav-shadow);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  transition: box-shadow var(--dur-med) var(--ease-standard), background-color var(--dur-med) var(--ease-standard);
+  transition: box-shadow var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
 }
 
 .gstore-nav.is-scrolled {
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 6px 16px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(25, 28, 29, 0.06);
 }
 
@@ -942,34 +942,34 @@ button {
   content: none;
 }
 
-/* 二級配列 / 鍵帽體系展開抽屜 */
+/* 二級配列 / 鍵帽體系展開抽屜（改採純 GPU transform/opacity 進場，消除逐幀排版卡頓） */
 .subfilter-tray {
+  display: none;
   width: 100%;
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  margin-bottom: 0;
-  transition:
-    grid-template-rows var(--dur-med) var(--ease-standard),
-    opacity var(--dur-med) var(--ease-standard),
-    margin-bottom var(--dur-med) var(--ease-standard);
-}
-
-.subfilter-tray.open {
-  grid-template-rows: 1fr;
-  opacity: 1;
   margin-bottom: 24px;
 }
 
-.subfilter-inner {
-  overflow: hidden;
-  padding: 0;
+.subfilter-tray.open {
+  display: block;
+  animation: trayReveal 150ms var(--ease-standard) both;
 }
 
-.subfilter-tray.open .subfilter-inner {
+@keyframes trayReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.subfilter-inner {
   padding: 14px 16px;
   border-radius: 18px;
   background: var(--surface-container);
+  contain: layout style;
 }
 
 .scope-chip {
@@ -991,6 +991,9 @@ button {
   display: flex;
   flex-direction: column;
   background: transparent;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 440px;
 }
 
 .card-media {
@@ -1006,7 +1009,7 @@ button {
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 420ms var(--ease-standard);
+  transition: transform 320ms var(--ease-standard);
 }
 
 .news-card:hover .card-thumb,
